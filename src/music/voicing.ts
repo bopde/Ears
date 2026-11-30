@@ -110,7 +110,9 @@ export interface Voicing {
 
 interface Tone {
   pc: number;
-  /** Tones written as 9ths/11ths/13ths must stay above the core stack. */
+  /** Semitones above the root, which says which chord tone an extension sits over. */
+  interval: number;
+  /** Tones written as 9ths/11ths/13ths: a 9, not a 2. */
   upper: boolean;
   essential: boolean;
 }
@@ -208,8 +210,13 @@ function selectTones(
   // symbol is a promise about what sounds, and root–3rd–♭7 under a
   // heading reading G13 breaks it — which is also how a pianist voices a
   // 13th shell: the guide tones and the 13 on top, no fifth and no 9th.
+  //
+  // Only the ones the chord is not already holding. Where there is no
+  // shell to take — an add9 has no seventh — `intervals` is still the
+  // whole chord, and appending its 9th to it asked for that note twice.
   const named = style === 'shell' ? shellExtensions(chord) : [];
-  if (named.length) intervals = [...intervals, ...named];
+  const fresh = named.filter((i) => !intervals.includes(i));
+  if (fresh.length) intervals = [...intervals, ...fresh];
 
   if (tensions) {
     // A shell takes one colour at most, and none where the chord's own
@@ -271,6 +278,7 @@ function selectTones(
 
   return intervals.map((i) => ({
     pc: mod(chord.rootPc + i, 12),
+    interval: i,
     upper: i >= 13,
     essential: essential.has(i),
   }));
@@ -505,26 +513,55 @@ function upperStructureShapes(chord: Chord, tensions: boolean): RankedShape[] {
   return out.sort((a, b) => a.rank - b.rank);
 }
 
-/** Stacks tones upward from a bottom note, keeping upper-structure tones on top. */
-function stack(tones: Tone[], bottom: Midi, hi: Midi): Midi[] | null {
+/**
+ * Every way of stacking these tones upward from a bottom note.
+ *
+ * The core goes up in order from the bottom note, which is what makes an
+ * inversion an inversion. Each extension then has two places it can go:
+ * on top of the whole stack, which is where a 9th usually sits, or just
+ * above the tone it extends — a 9th over the root, an 11th over the
+ * third, a 13th over the fifth, wherever that tone ended up in this
+ * inversion.
+ *
+ * Both, because neither alone is right. Every extension used to be forced
+ * above the stack *and* at least eleven semitones above the bottom note,
+ * which threw an F∆7's 9th alone up at G5 and left most inversions out of
+ * the register entirely — so root position was the only thing that fitted
+ * and the voice-led mode stopped leading. Offering only the other place
+ * trades that for clusters: a Dm9 with its 9th over the root is D E F A C,
+ * and the D F A C E it replaced is the voicing anyone would play.
+ */
+function stacks(tones: Tone[], bottom: Midi, hi: Midi, inside: boolean): Midi[][] {
   const core = tones.filter((t) => !t.upper);
   const upper = tones.filter((t) => t.upper);
-  const notes: Midi[] = [];
+  const base: Midi[] = [];
+  const placed: Array<{ interval: number; note: Midi }> = [];
   let cursor = bottom;
   for (let i = 0; i < core.length; i++) {
     const note = i === 0 ? bottom : pcAtOrAbove(core[i].pc, cursor + 1);
-    notes.push(note);
+    base.push(note);
+    placed.push({ interval: core[i].interval, note });
     cursor = note;
   }
-  for (const t of upper) {
-    // Keep 9ths and above genuinely above the core stack.
-    const note = pcAtOrAbove(t.pc, Math.max(cursor + 1, bottom + 11));
-    notes.push(note);
-    cursor = note;
-  }
-  notes.sort((a, b) => a - b);
-  if (notes[notes.length - 1] > hi) return null;
-  return notes;
+  // The tone each extension sits over, where the chord holds it: a
+  // rootless voicing has no root for its 9th to sit above.
+  const parents = upper.map((t) => placed
+    .filter((p) => p.interval <= t.interval - 12)
+    .sort((a, b) => b.interval - a.interval)[0]?.note);
+
+  let out: Midi[][] = [base];
+  upper.forEach((t, i) => {
+    const next: Midi[][] = [];
+    for (const notes of out) {
+      const top = notes[notes.length - 1];
+      const floors = new Set([top, ...(inside && parents[i] !== undefined ? [parents[i]] : [])]);
+      for (const floor of floors) {
+        next.push([...notes, pcAtOrAbove(t.pc, floor + 1)].sort((a, b) => a - b));
+      }
+    }
+    out = next;
+  });
+  return out.filter((notes) => notes[notes.length - 1] <= hi);
 }
 
 function voiceLeadingCost(notes: readonly Midi[], prev: readonly Midi[]): number {
@@ -627,8 +664,12 @@ export function voiceChord(chord: Chord, options: VoicingOptions = {}): Voicing 
         ...tones.filter((t) => t.upper),
       ];
       for (let bottom = pcAtOrAbove(bottomPc, lo); bottom <= lo + 12; bottom += 12) {
-        const notes = stack(ordered, bottom, ceiling);
-        if (notes) out.push(notes);
+        // The second placement only where the stack is free to invert.
+        // A close voicing is pinned to its root and a drop 2 is a close
+        // voicing with one voice moved, so neither has an inversion for
+        // the colour to sit inside; the voice-led style is the one that
+        // does, and the one this is for.
+        out.push(...stacks(ordered, bottom, ceiling, style === 'spread'));
       }
     }
     return out;

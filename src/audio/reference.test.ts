@@ -106,8 +106,13 @@ describe('the bass stays where a bass belongs', () => {
     });
     expect(avoidable.slice(0, 8), `${avoidable.length} bass notes further down than they needed to be`)
       .toEqual([]);
-    // Only the one pitch class whose octave above sits over the register.
-    expect(far / total, 'how often the register forces the extra octave').toBeLessThan(0.1);
+    // How often that happens is the register's geometry rather than a
+    // quality bar — the line above is the quality bar, and it says every
+    // bass note is as close as it could be. It rose from 8% to 10% when
+    // the voice-led mode started inverting: a stack sitting on a third
+    // or a seventh is lower than one sitting on its root, and for some
+    // pitch classes the nearest bass note below it is two octaves down.
+    expect(far / total, 'how often the register forces the extra octave').toBeLessThan(0.13);
   });
 });
 

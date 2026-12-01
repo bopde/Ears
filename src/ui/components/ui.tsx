@@ -1,3 +1,4 @@
+import { forwardRef, useEffect, useRef } from 'react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { BackIcon } from './Icons';
 
@@ -11,17 +12,14 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   block?: boolean;
 };
 
-export function Button({
-  variant = 'default',
-  size = 'md',
-  block,
-  className,
-  children,
-  ...rest
-}: ButtonProps) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant = 'default', size = 'md', block, className, children, ...rest },
+  ref,
+) {
   return (
     <button
       type="button"
+      ref={ref}
       className={clsx(
         'btn',
         variant === 'primary' && 'btn--primary',
@@ -36,7 +34,7 @@ export function Button({
       {children}
     </button>
   );
-}
+});
 
 export function HeroButton({
   title,
@@ -278,5 +276,87 @@ export function Disclosure({
       </summary>
       <div>{children}</div>
     </details>
+  );
+}
+
+/**
+ * A question asked over the top of the screen, for a step that throws work away.
+ *
+ * The one place this is needed is a practice session: a swipe in from the edge
+ * of the screen is the browser's back gesture, and it dropped the session —
+ * scorecard, record and streak — without a word. So the dialog says what goes
+ * and what to press instead, and the screen behind it stays mounted and
+ * untouched while the user decides. The safe answer is the primary button and
+ * has the focus; Escape and a tap on the backdrop choose it too.
+ */
+export function Confirm({
+  title,
+  body,
+  confirmLabel,
+  cancelLabel,
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  body: ReactNode;
+  /** The destructive answer, styled as one. */
+  confirmLabel: string;
+  cancelLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const safe = useRef<HTMLButtonElement | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    safe.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+        return;
+      }
+      // Tab stays inside: the screen behind is covered and not to be answered,
+      // and the two buttons here are the whole question.
+      if (e.key !== 'Tab' || !box.current) return;
+      const stops = [...box.current.querySelectorAll<HTMLElement>('button')];
+      if (!stops.length) return;
+      const at = stops.indexOf(document.activeElement as HTMLElement);
+      const step = e.shiftKey ? -1 : 1;
+      e.preventDefault();
+      stops[(at + step + stops.length) % stops.length].focus();
+    };
+    // Capture, so the screen underneath never sees the key: its own shortcuts
+    // answer questions and replay audio, which is not what a dialog is for.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onCancel]);
+
+  return (
+    <div className="scrim" onClick={onCancel}>
+      <div
+        className="dialog"
+        ref={box}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirm-title"
+        aria-describedby="confirm-body"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 className="dialog__title" id="confirm-title">{title}</h2>
+        <div className="dialog__body" id="confirm-body">{body}</div>
+        <div className="dialog__actions">
+          <Button ref={safe} variant="primary" block onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+          <Button
+            block
+            onClick={onConfirm}
+            style={{ color: 'var(--bad)', borderColor: 'var(--bad)' }}
+          >
+            {confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }

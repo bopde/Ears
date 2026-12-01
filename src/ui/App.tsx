@@ -11,7 +11,7 @@ import type { SessionSummary } from '../session/engine';
 import { todayKey } from '../session/daily';
 
 export function App() {
-  const [screen, navigate] = useRoute();
+  const [screen, navigate, guardExit] = useRoute();
   const { unlockAudio } = useApp();
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   // Bumping this remounts the session screen, which is what starts a new one.
@@ -48,6 +48,7 @@ export function App() {
         daily={daily}
         onFinish={finish}
         onExit={() => navigate('home', true)}
+        guardExit={guardExit}
       />
     );
   }

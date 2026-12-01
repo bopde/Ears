@@ -151,10 +151,25 @@ export type Screen =
   | 'settings';
 
 /**
+ * A screen's chance to stop the browser taking the user off it.
+ *
+ * Returns true to refuse the move. Meant for the one screen that has
+ * something to lose: a swipe back out of a practice session threw the whole
+ * session away without asking, and a swipe is easy to do by accident. The
+ * screen that registers one is expected to say so — the router only puts the
+ * address back.
+ */
+export type ExitGuard = () => boolean;
+
+/**
  * Hash routing, so the iPhone back gesture and the browser back button work
  * without pulling in a router.
  */
-export function useRoute(): [Screen, (screen: Screen, replace?: boolean) => void] {
+export function useRoute(): [
+  Screen,
+  (screen: Screen, replace?: boolean) => void,
+  (guard: ExitGuard | null) => void,
+] {
   const read = (): Screen => {
     const hash = window.location.hash.replace('#/', '').replace('#', '');
     const screens: Screen[] = [
@@ -163,9 +178,25 @@ export function useRoute(): [Screen, (screen: Screen, replace?: boolean) => void
     return (screens as string[]).includes(hash) ? (hash as Screen) : 'home';
   };
   const [screen, setScreen] = useState<Screen>(read);
+  const current = useRef(screen);
+  current.current = screen;
+  const guard = useRef<ExitGuard | null>(null);
+  const setGuard = useCallback((next: ExitGuard | null) => {
+    guard.current = next;
+  }, []);
 
   useEffect(() => {
-    const onHash = () => setScreen(read());
+    const onHash = () => {
+      const next = read();
+      // Only a move away from the screen, and only one it refuses. The
+      // address is put back without touching the screen state, so nothing
+      // unmounts and nothing is lost while the user decides.
+      if (next !== current.current && guard.current?.()) {
+        window.history.pushState(null, '', `#/${current.current}`);
+        return;
+      }
+      setScreen(next);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -181,5 +212,5 @@ export function useRoute(): [Screen, (screen: Screen, replace?: boolean) => void
     setScreen(next);
   }, []);
 
-  return [screen, navigate];
+  return [screen, navigate, setGuard];
 }

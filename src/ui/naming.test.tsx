@@ -332,7 +332,7 @@ describe('renaming what a reader sees, not what a profile stores', () => {
       'accidental', 'adaptive', 'answerDelay', 'autoAdvance', 'chordQualities', 'colours',
       'difficulty', 'durationMinutes', 'exerciseTypes', 'hintsEnabled', 'instrument',
       'intervalDirections', 'intervals', 'keys', 'modes', 'progressions', 'questionLimit',
-      'referenceKey', 'referenceVoicing', 'reverb', 'swing', 'tempo', 'theme',
+      'referenceKey', 'referenceVoicing', 'reverb', 'smallSpeaker', 'swing', 'tempo', 'theme',
       'voicingMode', 'volume',
     ]);
   });

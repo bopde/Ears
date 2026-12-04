@@ -70,6 +70,16 @@ export interface PracticeSettings {
    */
   volume: number;
   reverb: number;
+  /**
+   * Keep the bass audible on a speaker that cannot reproduce its register.
+   *
+   * Off by default, because what it trades away is the sound of a plucked
+   * string and most people meet the app on headphones first. On a phone
+   * speaker the bass currently places its note in the first tenth of a
+   * second and then disappears, which is enough to follow a walking line
+   * and not enough to follow a vamp.
+   */
+  smallSpeaker: boolean;
   accidental: Accidental;
 
   // Presentation.
@@ -137,6 +147,7 @@ export function defaultSettings(): PracticeSettings {
     swing: 0.55,
     volume: 1,
     reverb: 0.26,
+    smallSpeaker: false,
     accidental: 'both',
     autoAdvance: false,
     theme: 'auto',
@@ -258,6 +269,7 @@ export function normaliseSettings(partial: Partial<PracticeSettings> | null | un
     swing: number(merged.swing, 0, 1, base.swing),
     volume: number(merged.volume, 0, 1, base.volume),
     reverb: number(merged.reverb, 0, 1, base.reverb),
+    smallSpeaker: bool(merged.smallSpeaker, base.smallSpeaker),
     accidental: oneOf(merged.accidental, ACCIDENTALS, base.accidental),
 
     autoAdvance: bool(merged.autoAdvance, base.autoAdvance),

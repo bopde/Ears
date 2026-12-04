@@ -107,8 +107,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       instrument: settings.instrument,
       tempo: settings.tempo,
       swing: settings.swing,
+      smallSpeaker: settings.smallSpeaker,
     });
-  }, [settings.volume, settings.reverb, settings.instrument, settings.tempo, settings.swing]);
+  }, [settings.volume, settings.reverb, settings.instrument, settings.tempo, settings.swing,
+    settings.smallSpeaker]);
 
   useEffect(() => {
     const root = document.documentElement;

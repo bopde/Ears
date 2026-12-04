@@ -20,6 +20,14 @@ export interface NoteSpec {
    * velocity, they simply add up to more sound.
    */
   gain?: number;
+  /**
+   * Render this note for a speaker that cannot reproduce its fundamental.
+   *
+   * Only the bass reads it; every other voice already lives where a phone
+   * can radiate. See SMALL_SPEAKER_SUSTAIN for what it changes and what it
+   * costs.
+   */
+  smallSpeaker?: boolean;
 }
 
 export interface Instrument {
@@ -411,8 +419,42 @@ export function bassAttackHz(midi: number, velocity: number): number {
   return clamp(midiToFreq(midi) * 9 + velocity * 1200, 900, 3600);
 }
 
+/**
+ * The same three numbers for a learner practising on a phone speaker.
+ *
+ * The closing filter makes the bass a plucked string, and the price is that
+ * it settles between 220 and 500 Hz — under what a phone radiates. So on a
+ * phone everything about which note it is arrives in the first tenth of a
+ * second and the rest of the note is silence. That is a fair trade for a
+ * walking line at 120, where a note lasts half a second; it is a bad one
+ * under a vamp, where a root is held for two seconds and a learner is being
+ * asked to follow where it went.
+ *
+ * These keep the body of the note above a phone's corner instead. Measured
+ * through the phone curve in audibility.test.ts, the sustain gains 17 dB at
+ * the bottom of the register and 4.5 at the top — which also flattens the
+ * register, because the bottom is where the old sustain vanished. Past
+ * these numbers there is under half a decibel left to win.
+ *
+ * What it costs is the plucked string: a filter that barely closes holds its
+ * partials in fixed proportion, which is a sawtooth. The note still decays
+ * in level, so it is still a note rather than a drone, but on headphones it
+ * is plainly the coarser instrument of the two. Hence a setting rather than
+ * a change: the learner who can hear 55 Hz should not be given this.
+ *
+ * Two numbers rather than three: eight times the top of the register is
+ * 1.2 kHz, which is where this wants to be anyway, so there is no ceiling
+ * to set. A constant that never binds is a number to keep up to date for
+ * nothing; the range it actually reaches is held in audibility.test.ts.
+ */
+export const SMALL_SPEAKER_SUSTAIN = { ratio: 8, floorHz: 900 } as const;
+
 /** Where it has settled a few hundred milliseconds later, in Hz. */
-export function bassSustainHz(midi: number): number {
+export function bassSustainHz(midi: number, smallSpeaker = false): number {
+  if (smallSpeaker) {
+    const { ratio, floorHz } = SMALL_SPEAKER_SUSTAIN;
+    return Math.max(midiToFreq(midi) * ratio, floorHz);
+  }
   return clamp(midiToFreq(midi) * BASS_SUSTAIN_RATIO, BASS_FLOOR_HZ, BASS_CEILING_HZ);
 }
 
@@ -432,9 +474,12 @@ export function bassPartials(
   midi: number,
   phase: 'attack' | 'sustain' = 'attack',
   velocity = 0.7,
+  smallSpeaker = false,
 ): Array<{ hz: number; amplitude: number }> {
   const f = midiToFreq(midi);
-  const cutoff = phase === 'attack' ? bassAttackHz(midi, velocity) : bassSustainHz(midi);
+  const cutoff = phase === 'attack'
+    ? bassAttackHz(midi, velocity)
+    : bassSustainHz(midi, smallSpeaker);
   const out: Array<{ hz: number; amplitude: number }> = [];
   for (let h = 1; h <= BASS_PARTIALS; h++) {
     const hz = f * h;
@@ -461,7 +506,9 @@ const bass: Instrument = {
     // places the pitch on a speaker that cannot reproduce the fundamental; the
     // sustain is what the note turns into once it has been placed.
     filter.frequency.setValueAtTime(bassAttackHz(note.midi, vel), t);
-    filter.frequency.setTargetAtTime(bassSustainHz(note.midi), t + 0.01, BASS_CLOSE_TAU);
+    filter.frequency.setTargetAtTime(
+      bassSustainHz(note.midi, note.smallSpeaker), t + 0.01, BASS_CLOSE_TAU,
+    );
     filter.connect(out);
 
     const amp = ctx.createGain();

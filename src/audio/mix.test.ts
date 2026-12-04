@@ -11,6 +11,7 @@ import { PROGRESSIONS, realiseProgression } from '../music/progressions';
 import { REGISTER, midiToFreq } from '../music/pitch';
 import { voiceProgression } from '../music/voicing';
 import type { BassStyle } from './performer';
+import { defaultSettings } from '../session/settings';
 
 /**
  * What the mix does when everything plays at once.
@@ -391,4 +392,83 @@ describe('the output has headroom', () => {
     const i = Math.round(((LIMITER_KNEE / 2 + 1) / 2) * (curve.length - 1));
     expect(curve[i] * LIMITER_POST).toBeCloseTo((LIMITER_KNEE / 2) * LIMITER_POST, 3);
   });
+});
+
+/**
+ * Magnitude at one frequency over a window of samples, by Goertzel.
+ *
+ * The partials of a known note sit at known frequencies, so there is no need
+ * for a transform: asking at each harmonic in turn is exact and cheap.
+ */
+function atHz(data: Float32Array, hz: number, from: number, to: number): number {
+  const w = (2 * Math.PI * hz) / RATE;
+  const coeff = 2 * Math.cos(w);
+  let s1 = 0;
+  let s2 = 0;
+  for (let i = from; i < to; i++) {
+    const s = data[i] + coeff * s1 - s2;
+    s2 = s1;
+    s1 = s;
+  }
+  return Math.hypot(s1 - s2 * Math.cos(w), s2 * Math.sin(w)) / (to - from);
+}
+
+/** One bass note, held, rendered through the real chain. */
+async function heldBass(midi: number, smallSpeaker: boolean): Promise<Float32Array> {
+  const real = Math.random;
+  Math.random = seeded(4242);
+  try {
+    return await rendered(`held bass ${midi}`, async () => {
+      const { ctx, engine } = rig(2.5, 1);
+      const perf = new Performer(engine, { tempo: 120, humanize: 0, smallSpeaker });
+      perf.note(midi, 0, 2, 0.72, { instrument: BASS_INSTRUMENT });
+      return (await ctx.startRendering()).getChannelData(0);
+    });
+  } finally {
+    Math.random = real;
+  }
+}
+
+describe('the small-speaker setting reaches the speaker', () => {
+  /** What a phone can radiate. Below this the note is not there at all. */
+  const PHONE_HZ = 500;
+
+  /** Everything above a phone's corner, well after the filter has settled. */
+  const body = (data: Float32Array, midi: number): number => {
+    const f = midiToFreq(midi);
+    const from = Math.round(RATE * 0.8);
+    const to = Math.round(RATE * 1.8);
+    let sum = 0;
+    for (let h = 1; h * f <= RATE / 2; h += 1) {
+      if (h * f < PHONE_HZ) continue;
+      sum += atHz(data, h * f, from, to) ** 2;
+    }
+    return Math.sqrt(sum);
+  };
+
+  it('puts the body of the note where a phone can play it', async () => {
+    // End to end: the setting, through the performer, onto the note, into
+    // the filter, out of the real master chain. The analytical version of
+    // this is in audibility.test.ts; what this adds is that the plumbing
+    // between the setting and the filter is actually connected.
+    for (const midi of [REGISTER.bass.lo, 40, REGISTER.bass.hi]) {
+      const [off, on] = [await heldBass(midi, false), await heldBass(midi, true)];
+      const gain = decibels(body(on, midi), body(off, midi));
+      expect(gain, `MIDI ${midi} above ${PHONE_HZ} Hz, a second into the note`)
+        .toBeGreaterThan(midi === REGISTER.bass.hi ? 3 : 9);
+    }
+  }, 60000);
+
+  it('leaves the note alone when it is off, which is the default', async () => {
+    // The trade is real — a filter that does not close is a sawtooth — so
+    // nobody on headphones should be given it without asking.
+    expect(defaultSettings().smallSpeaker, 'off by default').toBe(false);
+    // And the fundamental rings on either way: this is a tone control, not
+    // a transposition, so the note a good speaker plays is unchanged.
+    const [plain, loud] = [await heldBass(40, false), await heldBass(40, true)];
+    const f = midiToFreq(40);
+    const [from, to] = [Math.round(RATE * 0.8), Math.round(RATE * 1.8)];
+    expect(decibels(atHz(loud, f, from, to), atHz(plain, f, from, to)),
+      'the fundamental is the same note either way').toBeLessThan(3);
+  }, 60000);
 });

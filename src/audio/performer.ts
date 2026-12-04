@@ -14,6 +14,13 @@ export interface PerformerOptions {
   swing?: number;
   /** 0–1 timing and velocity jitter. */
   humanize?: number;
+  /**
+   * Render for a speaker that cannot reproduce the bass register.
+   *
+   * Carried on every note this performer schedules; only the bass acts on
+   * it, because every other voice already sits where a phone can radiate.
+   */
+  smallSpeaker?: boolean;
 }
 
 export interface NotePlayOptions {
@@ -330,6 +337,7 @@ export class Performer {
       tempo: opts.tempo ?? 120,
       swing: opts.swing ?? 0.55,
       humanize: opts.humanize ?? 0.5,
+      smallSpeaker: opts.smallSpeaker ?? false,
     };
   }
 
@@ -404,6 +412,7 @@ export class Performer {
       velocity: v,
       pan: opts.pan ?? 0,
       gain: opts.gain ?? 1,
+      smallSpeaker: this.opts.smallSpeaker,
     });
     // Allow for the release tail before the voice is considered finished.
     this.engine.track(voice, time + seconds + 3);

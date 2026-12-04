@@ -201,6 +201,7 @@ describe('the names themselves', () => {
       progression: 'Progressions',
       'progression-chord': 'Chords in context',
       'guide-tones': 'Guide tones',
+      home: 'Finding home',
       key: 'Key centre',
       mode: 'Modes',
     });
@@ -265,8 +266,18 @@ describe('renaming what a reader sees, not what a profile stores', () => {
    * what it always was.
    */
   it('keeps every stored id exactly as it was', () => {
-    expect(EXERCISE_TYPES.map((t) => t.id)).toEqual([
+    // Same contract as the colours below: an addition is expected, a rename
+    // or a removal is not, because the id is the key a learner's history sits
+    // under. The ids that have ever been written to a profile are frozen, and
+    // the current list is kept beside them so an addition is a deliberate act.
+    for (const id of [
       'chord-quality', 'chord-full', 'colour', 'chord-inversion', 'interval', 'key',
+      'mode', 'progression', 'progression-chord', 'voicing', 'guide-tones',
+    ]) {
+      expect(EXERCISE_TYPES.map((t) => t.id), `exercise ${id} was stored once`).toContain(id);
+    }
+    expect(EXERCISE_TYPES.map((t) => t.id)).toEqual([
+      'chord-quality', 'chord-full', 'colour', 'chord-inversion', 'interval', 'home', 'key',
       'mode', 'progression', 'progression-chord', 'voicing', 'guide-tones',
     ]);
     expect(CHORD_QUALITIES.map((q) => q.id)).toEqual([

@@ -148,7 +148,9 @@ function checkHint(q: Question, where: string) {
     if (!samePitchClasses(sounded, new Set([0]))) {
       flag('hint: "Reference C" does not play C', `${where} played ${[...sounded]}`);
     }
-  } else if (label === 'Root' || label === 'Tonic') {
+  } else if (label === 'Root' || label === 'Tonic' || label === 'Hear home') {
+    // Three names for one promise: sound the note the question is counted
+    // from, and nothing else.
     if (q.keyPc === null) flag('hint: root/tonic hint on a question with no key', where);
     else if (!samePitchClasses(sounded, new Set([q.keyPc]))) {
       flag(`hint: "${label}" does not play the ${label.toLowerCase()}`,
@@ -705,6 +707,24 @@ function optionIsTrue(
   perf: FakePerformer,
 ): boolean | null {
   switch (type) {
+    case 'home': {
+      // Naming the note is the key-centre question and is exempt for the
+      // same reason; the rungs below it are not, and this is what they
+      // promise. The notes under the question are the vibes ones — the
+      // comping is on whatever the learner plays everything else on.
+      if (field.key !== 'home' || q.keyPc === null) return null;
+      const under = perf.notes
+        .filter((n) => n.instrument === 'vibes')
+        .sort((a, b) => a.time - b.time);
+      if (!under.length) return null;
+      const rests = (n: { midi: number }) => mod(n.midi, 12) === q.keyPc;
+      // "Is this home?": one note, and the answer is whether it is the tonic.
+      if (option.id === 'yes') return under.length === 1 && rests(under[0]);
+      if (option.id === 'no') return under.length === 1 && !rests(under[0]);
+      // "Which one?": the option is an index into the notes that sounded.
+      const at = Number(option.id);
+      return Number.isInteger(at) && under[at] !== undefined ? rests(under[at]) : null;
+    }
     case 'chord-quality':
       return q.keyPc === null ? null : chordFits(q.keyPc, option.id, sound.pcs);
     case 'chord-full':
@@ -1064,7 +1084,7 @@ function checkAnswers(type: string, q: Question, perf: FakePerformer, where: str
  * function rather than of which pitch classes sounded — the existing
  * checks cover that exercise. Everything else has to be judgeable.
  */
-const UNJUDGED = new Set(['key:key', 'chord-full:root']);
+const UNJUDGED = new Set(['key:key', 'home:key', 'chord-full:root']);
 
 function sweep(): { generated: number } {
   if (swept) return swept;

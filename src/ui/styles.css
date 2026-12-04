@@ -1407,6 +1407,52 @@ details.disclosure > div { padding-bottom: 1rem; }
   border: 0;
 }
 
+/* ── Listening tips ──────────────────────────────────────────────────────── */
+
+.tips {
+  margin-top: 0.7rem;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 0.6rem;
+}
+
+.tips > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg-dim);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.6rem;
+}
+
+.tips > summary::-webkit-details-marker { display: none; }
+
+.tips > summary::before {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.16s ease;
+  flex: none;
+}
+
+.tips[open] > summary::before { transform: rotate(45deg); }
+
+.tips ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--fg-dim);
+}
+
 /* ── Confirm dialog ──────────────────────────────────────────────────────── */
 
 .scrim {

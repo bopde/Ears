@@ -377,6 +377,20 @@ export class SessionEngine {
     this.markPlaying(question.playPlain(this.performer));
   }
 
+  /**
+   * Sounds the answer the learner gave, and then the right one.
+   *
+   * Takes the answers from the session rather than from the caller: the
+   * screen offering the button is showing feedback on a question that has
+   * already been answered, and the engine is where that answer lives.
+   */
+  playChoice(): void {
+    const question = this.state.question;
+    if (this.disposed || !question?.playChoice) return;
+    this.performer.stop();
+    this.markPlaying(question.playChoice.play(this.performer, this.state.answers));
+  }
+
   useHint(): void {
     const question = this.state.question;
     if (this.disposed || !question?.hint || this.state.phase !== 'question') return;

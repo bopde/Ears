@@ -15,6 +15,8 @@ export const EXERCISE_TYPE_IDS = [
   'colour',
   'chord-inversion',
   'interval',
+  'degree',
+  'home',
   'key',
   'mode',
   'progression',
@@ -109,8 +111,11 @@ export const DURATION_OPTIONS = [5, 10, 20, 30] as const;
 export function defaultSettings(): PracticeSettings {
   return {
     exerciseTypes: [
-      'chord-quality', 'chord-full', 'chord-inversion', 'interval', 'key', 'mode', 'progression',
-      'voicing', 'guide-tones',
+      // 'home' and 'degree' come before 'key' because that is the order they
+      // are learnable in: whether a note feels like rest, then which note it
+      // is, then finding it in music that never states it plainly.
+      'chord-quality', 'chord-full', 'chord-inversion', 'interval', 'degree', 'home', 'key',
+      'mode', 'progression', 'voicing', 'guide-tones',
     ],
     durationMinutes: 10,
     difficulty: 'adaptive',

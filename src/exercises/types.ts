@@ -147,6 +147,28 @@ export interface Question {
    */
   playPlain?(perf: Performer): number;
   /**
+   * The answer the learner gave, sounded, and then the right one.
+   *
+   * Only where hearing the wrong answer teaches something the reveal cannot
+   * say — a tonic that is not the tonic argues with every chord over it, and
+   * that is the lesson. Given the answers rather than closing over them,
+   * because the question is built before anyone has answered it.
+   */
+  playChoice?: {
+    /** What the button says, since only the question knows what it will hear. */
+    label: string;
+    play(perf: Performer, answers: FieldAnswers): number;
+  };
+  /**
+   * What to listen for, shown beside the question and not only after it.
+   *
+   * A hint costs the learner a mark and tells them about this question; a tip
+   * costs nothing and tells them about the skill. The exercises where people
+   * get stuck for want of a method rather than for want of practice are the
+   * ones that carry them.
+   */
+  tips?: readonly string[];
+  /**
    * How the chords were voiced, when that was a choice the question made.
    *
    * Recorded against the attempt: hearing a ii–V–I in close position and

@@ -16,6 +16,18 @@ export type ConceptKind =
   | 'mode'
   | 'progression'
   | 'key'
+  /**
+   * Finding the tonic by ear, as a skill in its own right.
+   *
+   * Separate from 'key' because the two are different questions about the
+   * same note: 'home' is the rung-by-rung on-ramp, where the answer is "yes"
+   * or "the second one", and 'key' is the finished skill, where the answer is
+   * a note name. Sharing a concept would have a learner's first correct
+   * "is this home?" promote them out of the on-ramp.
+   */
+  | 'home'
+  /** A single note heard against a key: the 3rd, the ♭7. */
+  | 'degree'
   | 'inversion'
   | 'voicing'
   /** What a chord was played with, above its own tones. */

@@ -291,6 +291,19 @@ export function SessionScreen({
                   </Button>
                 )}
               </div>
+              {/* What to listen for, free and on screen. A hint costs a mark
+                  and tells you about this question; these cost nothing and
+                  tell you about the skill — which is what someone stuck on
+                  finding a key centre is short of. Folded away so they are
+                  there to be read and not in the way once they have been. */}
+              {question.tips && question.tips.length > 0 && (
+                <details className="tips">
+                  <summary>What to listen for</summary>
+                  <ul>
+                    {question.tips.map((tip) => <li key={tip}>{tip}</li>)}
+                  </ul>
+                </details>
+              )}
             </div>
 
             <div className="answers">
@@ -393,6 +406,15 @@ export function SessionScreen({
                       question voiced something. */}
                   {question.playPlain && (
                     <Button onClick={() => engine.playPlain()}>Hear the basic chord</Button>
+                  )}
+                  {/* The answer you gave, held under the music, and then the
+                      one that was right. Offered after a miss and not after a
+                      hit: with the two the same there is nothing to compare,
+                      and the reveal already plays it. */}
+                  {question.playChoice && state.outcome && !state.outcome.correct && (
+                    <Button onClick={() => engine.playChoice()}>
+                      {question.playChoice.label}
+                    </Button>
                   )}
                   <Button variant="primary" onClick={() => engine.next()}>
                     Next

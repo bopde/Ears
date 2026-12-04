@@ -36,6 +36,16 @@ export class FakePerformer {
   /** The bass line underneath a progression, in schedule order. */
   bass: Array<{ midi: number; beat: number; time: number; role: BassRole }> = [];
   drones = 0;
+  /** Which pitch class each drone held, in schedule order. */
+  droneRoots: number[] = [];
+  /**
+   * What each drone put above its root, where anything.
+   *
+   * A drone's fifth is a second note being offered as home, which some
+   * questions want and some cannot have — so a test needs to see it rather
+   * than infer it from a note count.
+   */
+  droneFifths: Array<number | null> = [];
   stops = 0;
   released = 0;
   tempo = 120;
@@ -161,6 +171,8 @@ export class FakePerformer {
   ): void {
     if (origin < 0) throw new Error('Drone scheduled in the past');
     this.drones += 1;
+    this.droneRoots.push(rootPc);
+    this.droneFifths.push(fifth);
     this.progressions.push(beats);
     // Recorded as notes as well as counted: a drone is audible material, and
     // anything checking what a question sounds has to be able to see it.

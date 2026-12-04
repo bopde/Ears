@@ -3,7 +3,7 @@ import {
   buildOptions, chooseKey, chooseTarget, optionCount, pickDistractors, questionId, tempoFor,
 } from './support';
 import {
-  nearestProgressions, progressionConceptId, romanLine,
+  nearestProgressions, progressionConceptId, romanLine, sharesSignature,
   type ProgressionDef, type RealisedChord,
 } from '../music/progressions';
 import {
@@ -70,13 +70,50 @@ function sameLengthDistractors(
 }
 
 /**
+ * Makes sure one wrong answer owns the chord the right one is known by.
+ *
+ * Without this, a third of questions could be answered by hearing the
+ * signature chord and nothing else — measured, not guessed, and flat across
+ * the difficulty curve, so the hardest level was no harder in the one way
+ * that matters. The swap goes to the longest-matching rival available and
+ * takes the place of the distractor furthest from the target, so what is
+ * given up is the option that was doing the least work anyway.
+ *
+ * Nothing happens where no rival of the same length holds the chord. A
+ * dim-passing's ♯i°7 is the only one in the library, and reaching past the
+ * length to find a rival would hand over the shortcut this one closes:
+ * an option that is a chord longer than what sounded can be counted out
+ * without listening at all.
+ */
+function withSignatureRival(
+  rng: Rng,
+  target: ProgressionDef,
+  chosen: readonly ProgressionDef[],
+  pool: readonly ProgressionDef[],
+): ProgressionDef[] {
+  if (!chosen.length || chosen.some((p) => sharesSignature(target, p))) return [...chosen];
+  const taken = new Set(chosen.map((p) => p.id));
+  // Same length, for the same reason the distractors were picked that way:
+  // an option a chord longer than what sounded can be counted out without
+  // listening, which trades one shortcut for another.
+  const rivals = pool.filter((p) => p.id !== target.id
+    && !taken.has(p.id)
+    && p.chords.length === target.chords.length
+    && sharesSignature(target, p));
+  if (!rivals.length) return [...chosen];
+  const rival = rng.pick(rivals);
+  const dropped = nearestProgressions(target, chosen, chosen.length).pop()!;
+  return chosen.map((p) => (p === dropped ? rival : p));
+}
+
+/**
  * How many options to offer.
  *
  * Capped by how many same-length alternatives exist: a question with three
  * believable options is a better question than one with eight, five of which
  * announce themselves as wrong by their shape.
  */
-function progressionOptionCount(
+export function progressionOptionCount(
   difficulty: number,
   target: ProgressionDef,
   pool: readonly ProgressionDef[],
@@ -106,7 +143,9 @@ export const progressionExercise: ExerciseType = {
     const changes = buildChanges(ctx, def, tonic);
 
     const n = progressionOptionCount(ctx.difficulty, def, pool);
-    const distractors = sameLengthDistractors(ctx.rng, def, pool, n - 1, ctx.difficulty);
+    const distractors = withSignatureRival(
+      ctx.rng, def, sameLengthDistractors(ctx.rng, def, pool, n - 1, ctx.difficulty), pool,
+    );
 
     return {
       id: questionId('progression'),

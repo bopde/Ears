@@ -579,6 +579,47 @@ export function analysisTokens(def: ProgressionDef): AnalysisToken[] {
   }));
 }
 
+/**
+ * How many progressions in the library hold each chord quality.
+ *
+ * Rarity is what makes a chord a fingerprint: there is exactly one m6 in
+ * the whole library outside the line cliché, so hearing one names the
+ * progression without anybody following where the bass went.
+ */
+const QUALITY_HOLDERS: ReadonlyMap<string, number> = (() => {
+  const counts = new Map<string, number>();
+  for (const p of PROGRESSIONS) {
+    for (const quality of new Set(p.chords.map((c) => c.quality))) {
+      counts.set(quality, (counts.get(quality) ?? 0) + 1);
+    }
+  }
+  return counts;
+})();
+
+/**
+ * The chord a listener could name this progression by without hearing it.
+ *
+ * Its rarest quality: the one that, heard anywhere in the line, rules out
+ * most of the library on its own. Recognising a backdoor by its ♭VII7 is
+ * not hearing a backdoor — it is hearing a dominant 7th in an odd place
+ * and knowing only one answer has one. That is a real shortcut and it does
+ * not survive contact with a tune, which is why a question that offers it
+ * ought to offer something else with the same chord in it.
+ *
+ * Ties go to the chord that comes first, so this is one quality and the
+ * same one every time.
+ */
+export function signatureQuality(def: ProgressionDef): string {
+  return def.chords
+    .map((c) => c.quality)
+    .reduce((rarest, quality) => ((QUALITY_HOLDERS.get(quality) ?? 0)
+      < (QUALITY_HOLDERS.get(rarest) ?? 0) ? quality : rarest));
+}
+
+/** Whether `other` holds the chord `target` could be named by. */
+export const sharesSignature = (target: ProgressionDef, other: ProgressionDef): boolean =>
+  other.chords.some((c) => c.quality === signatureQuality(target));
+
 /** Progressions a listener could plausibly mix up with `target`. */
 export function nearestProgressions(
   target: ProgressionDef,

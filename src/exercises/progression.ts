@@ -6,6 +6,7 @@ import {
   PROGRESSIONS, nearestProgressions, progressionConceptId, realiseProgression, romanLine,
   type ProgressionDef, type RealisedChord,
 } from '../music/progressions';
+import { heardIn } from '../music/repertoire';
 import {
   CHORD_QUALITIES, basicChord, chordConceptId, chordSymbol, colourSounded, makeChord,
   nearestQualities, type Chord,
@@ -238,6 +239,7 @@ export const progressionExercise: ExerciseType = {
       },
       reveal: {
         heading: def.name,
+        heardIn: heardIn(def.id),
         // The analysis on one line, in the home key — what a chart would
         // be marked up with. Brackets are a drawn mark rather than a
         // written one, so a line of text leaves them to the rows.
@@ -418,6 +420,7 @@ export const progressionChordExercise: ExerciseType = {
       },
       reveal: {
         heading: chordLabel(target, ctx.settings),
+        heardIn: heardIn(def.id),
         detail: `${realised[index].roman} of ${keyName(tonic, keyTonality(def))}  ·  ${def.name}`,
         // What this chord sounded over what its symbol names. The question
         // asked for the basic quality, so this says where the extra notes

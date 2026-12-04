@@ -20,6 +20,8 @@ import { SCALES, scaleNoteNames } from '../../music/scales';
 import {
   PROGRESSIONS, analysisTokens, type AnalysisToken, type ProgressionDef,
 } from '../../music/progressions';
+import { heardIn } from '../../music/repertoire';
+import { HeardIn } from '../components/HeardIn';
 import { PITCH_CLASSES, keyName, pcName } from '../../music/pitch';
 import { groupBy } from '../../lib/util';
 
@@ -411,6 +413,9 @@ export function Reference({ onBack }: { onBack: () => void }) {
                       onPlay={() =>
                         void play(def.id, (perf) => playProgression(perf, def, key, voicing))}
                     />
+                    {/* Outside the row, not in it: the row is a button and
+                        a link inside a button is neither. */}
+                    <HeardIn refs={heardIn(def.id)} />
                     {def.voicing && modeForStyle(def.voicing) !== voicing && (
                       <button
                         type="button"

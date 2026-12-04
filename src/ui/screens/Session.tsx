@@ -9,6 +9,7 @@ import {
 } from '../components/Icons';
 import { formatClock } from '../../lib/util';
 import { RevealRows, Sounded } from '../components/AnalysisRows';
+import { HeardIn } from '../components/HeardIn';
 
 export function SessionScreen({
   daily,
@@ -392,6 +393,12 @@ export function SessionScreen({
                   )}
                   {question.reveal.notes && (
                     <div className="feedback__notes">{question.reveal.notes}</div>
+                  )}
+                  {/* One tune, not the list: a reveal is read in the few
+                      seconds before the next question, and the cheat sheet
+                      is where someone browsing goes. */}
+                  {question.reveal.heardIn && (
+                    <HeardIn refs={question.reveal.heardIn} limit={1} />
                   )}
                 </div>
                 <div className="transport">

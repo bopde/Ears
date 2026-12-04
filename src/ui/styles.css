@@ -1407,6 +1407,42 @@ details.disclosure > div { padding-bottom: 1rem; }
   border: 0;
 }
 
+/* ── Heard in ────────────────────────────────────────────────────────────── */
+
+.heardin {
+  margin: 0.45rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--fg-faint);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.45rem;
+}
+
+.heardin__label {
+  font-size: 0.65rem;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.heardin__sep { opacity: 0.6; }
+
+.heardin__link {
+  color: var(--fg-dim);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 2px;
+}
+
+.heardin__link:active { color: var(--accent); }
+.heardin__ref { white-space: normal; }
+.heardin__where { color: var(--fg-faint); }
+.heardin__plain { color: var(--fg-dim); }
+
+.refprog .heardin { padding: 0 0.9rem 0.7rem; margin-top: 0.1rem; }
+
 /* ── Listening tips ──────────────────────────────────────────────────────── */
 
 .tips {

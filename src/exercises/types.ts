@@ -3,6 +3,7 @@ import type { Performer } from '../audio/performer';
 import type { PracticeSettings } from '../session/settings';
 import type { VoicingStyle } from '../music/voicing';
 import type { ArrowKind, ChordNote } from '../music/progressions';
+import type { SongRef } from '../music/repertoire';
 
 export interface AnswerOption {
   id: string;
@@ -119,6 +120,15 @@ export interface Reveal {
   played?: SoundedChord;
   /** One row per chord, for the progression types. Tap a row to open it. */
   rows?: RevealRow[];
+  /**
+   * Tunes this progression can be heard in, each a search away.
+   *
+   * A miss is the moment a learner most wants to hear the real thing, and
+   * everything the app plays is its own synth. Carried on the reveal rather
+   * than looked up by the screen so that an exercise decides whether its
+   * question was about the progression at all.
+   */
+  heardIn?: readonly SongRef[];
 }
 
 export interface Question {

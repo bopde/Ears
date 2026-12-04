@@ -1,5 +1,7 @@
 import type { Performer } from '../audio/performer';
 import type { BassChord } from '../audio/performer';
+import type { PracticeSettings } from '../session/settings';
+import { DEFAULT_INSTRUMENT } from '../audio/instruments';
 import type { Voicing } from '../music/voicing';
 import type { ProgressionDef, RealisedChord } from '../music/progressions';
 import { chordSymbol } from '../music/chords';
@@ -72,6 +74,27 @@ export const PLAIN_CADENCES: readonly ProgressionDef[] = [
 export const plainCadence = (pick: <T>(items: readonly T[]) => T): ProgressionDef =>
   pick(PLAIN_CADENCES);
 
+/**
+ * The voice the notes under these questions are played in, always.
+ *
+ * Both tonic exercises ask you to pick one note out of what you just heard,
+ * and that only works if the note is plainly not part of the comping: two
+ * notes a beat and a half apart in the same timbre are heard as the end of
+ * the cadence rather than as the question.
+ */
+export const CANDIDATE_VOICE = 'vibes';
+
+/**
+ * What to comp on, so the comping is never the voice the question speaks in.
+ *
+ * Almost always the learner's own, which is the point of choosing one. The
+ * exception is the learner who has chosen vibes: there the comping steps
+ * aside instead, since moving the question's own note would mean these two
+ * exercises sounded different for them than for everyone else.
+ */
+export const compingVoice = (settings: PracticeSettings): string | undefined =>
+  settings.instrument === CANDIDATE_VOICE ? DEFAULT_INSTRUMENT : undefined;
+
 /** How long the changes run, in beats. */
 export const totalBeats = (changes: Changes): number =>
   changes.reduce((n, c) => n + c.beats, 0);
@@ -89,7 +112,7 @@ export function compOverDrone(
   changes: Changes,
   origin: number,
   dronePc: number | null,
-  opts: { velocity?: number; droneVelocity?: number } = {},
+  opts: { velocity?: number; droneVelocity?: number; instrument?: string } = {},
 ): number {
   const beats = totalBeats(changes);
   if (dronePc !== null) {
@@ -105,6 +128,7 @@ export function compOverDrone(
       beats: held,
       velocity: opts.velocity ?? 0.6,
       roll: 0.012,
+      instrument: opts.instrument,
     });
     beat += held;
   }
@@ -125,6 +149,7 @@ export function droneContrast(
   changes: Changes,
   chosenPc: number | null,
   tonicPc: number,
+  instrument?: string,
 ): (perf: Performer) => number {
   return (perf) => {
     const origin = perf.origin();
@@ -132,11 +157,11 @@ export function droneContrast(
     let at = origin;
     let total = 0;
     if (wrong) {
-      const len = compOverDrone(perf, changes, at, chosenPc);
+      const len = compOverDrone(perf, changes, at, chosenPc, { instrument });
       at += len + GAP;
       total += len + GAP;
     }
-    total += compOverDrone(perf, changes, at, tonicPc);
+    total += compOverDrone(perf, changes, at, tonicPc, { instrument });
     return total;
   };
 }

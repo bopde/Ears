@@ -4,6 +4,7 @@ import {
 } from '../music/degrees';
 import { EXERCISE_TYPES } from './registry';
 import type { AnswerField, AnswerOption, Question } from './types';
+import { CANDIDATE_VOICE } from './tonic';
 import { defaultSettings } from '../session/settings';
 import { makeRng } from '../lib/rng';
 import { FakePerformer } from '../test-support';
@@ -707,14 +708,27 @@ function optionIsTrue(
   perf: FakePerformer,
 ): boolean | null {
   switch (type) {
+    case 'degree': {
+      // Exactly checkable, and the one exercise where it matters most: a
+      // degree is a distance from the tonic, and the tonic is the key the
+      // question declares. The notes to name are the ones in the candidate
+      // voice — the cadence that sets the key is comped in another.
+      if (q.keyPc === null) return null;
+      const at = Number(field.key.slice(1));
+      const spoken = perf.notes
+        .filter((n) => n.instrument === CANDIDATE_VOICE)
+        .sort((a, b) => a.time - b.time);
+      if (!Number.isInteger(at) || spoken[at] === undefined) return null;
+      return mod(spoken[at].midi - q.keyPc, 12) === Number(option.id);
+    }
     case 'home': {
       // Naming the note is the key-centre question and is exempt for the
       // same reason; the rungs below it are not, and this is what they
-      // promise. The notes under the question are the vibes ones — the
-      // comping is on whatever the learner plays everything else on.
+      // promise. The notes under the question are the ones in the candidate
+      // voice — the comping is in another.
       if (field.key !== 'home' || q.keyPc === null) return null;
       const under = perf.notes
-        .filter((n) => n.instrument === 'vibes')
+        .filter((n) => n.instrument === CANDIDATE_VOICE)
         .sort((a, b) => a.time - b.time);
       if (!under.length) return null;
       const rests = (n: { midi: number }) => mod(n.midi, 12) === q.keyPc;

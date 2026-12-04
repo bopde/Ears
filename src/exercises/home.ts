@@ -1,14 +1,15 @@
 import type { AnswerOption, ExerciseType, Question } from './types';
 import { allowedKeys, pitchClassField, questionId } from './support';
 import {
-  HOME_TIPS, compOverDrone, dominantPointer, droneContrast, plainCadence, type Changes,
+  CANDIDATE_VOICE, HOME_TIPS, compOverDrone, compingVoice, dominantPointer, droneContrast,
+  plainCadence, type Changes,
 } from './tonic';
 import { homeConceptId } from '../music/catalog';
-import { keyName, pcName, pcNameDual, type PitchClass } from '../music/pitch';
+import { keyName, pcName, type PitchClass } from '../music/pitch';
 import { realiseProgression } from '../music/progressions';
 import { voiceProgression } from '../music/voicing';
 import { Performer } from '../audio/performer';
-import { DEGREE_NAMES } from '../music/scales';
+import { DEGREE_NAMES, degreeNoteName } from '../music/scales';
 import { clamp, mod } from '../lib/util';
 
 /**
@@ -60,9 +61,6 @@ const place = (pc: number): number => CANDIDATE_LO + mod(pc - CANDIDATE_LO, 12);
 /** The pitch the user measures a note name from, where a name is the answer. */
 const REFERENCE_PC = 0;
 
-/** What the notes under the question are played on, apart from the comping. */
-const CANDIDATE_INSTRUMENT = 'vibes';
-
 export const homeExercise: ExerciseType = {
   id: 'home',
   name: 'Finding home',
@@ -91,6 +89,7 @@ export const homeExercise: ExerciseType = {
     const named = rung === 'drone' || rung === 'cadence';
     const droning = rung === 'drone';
     const spoken = ctx.settings.accidental;
+    const comping = compingVoice(ctx.settings);
 
     // The notes offered after the cadence, where the question offers notes.
     const count = rung === 'which-of-three' ? 3 : rung === 'which-of-two' ? 2 : 1;
@@ -104,13 +103,10 @@ export const homeExercise: ExerciseType = {
       : ctx.rng.shuffle([tonic, ...others]);
     const homeAt = offered.findIndex((pc) => pc === tonic);
 
-    // Vibes, not the comping instrument: the note under the question has to
-    // be plainly a different thing from the chords it follows, or at two
-    // notes a beat and a half apart the ear hears the end of the cadence.
     const playNotes = (perf: Performer, from: number): number => {
       let at = from;
       for (const pc of offered) {
-        perf.note(place(pc), at, 1.25, 0.62, { instrument: CANDIDATE_INSTRUMENT });
+        perf.note(place(pc), at, 1.25, 0.62, { instrument: CANDIDATE_VOICE });
         at += 1.55;
       }
       return at - from;
@@ -125,7 +121,8 @@ export const homeExercise: ExerciseType = {
       const origin = perf.origin();
       let offset = 0;
       if (named) offset += playReference(perf, origin + offset) + 0.3;
-      offset += compOverDrone(perf, changes, origin + offset, droning ? tonic : null);
+      offset += compOverDrone(perf, changes, origin + offset, droning ? tonic : null,
+        { instrument: comping });
       if (!named) offset += 0.7 + playNotes(perf, origin + offset + 0.7);
       return offset + 0.5;
     };
@@ -149,13 +146,13 @@ export const homeExercise: ExerciseType = {
         : {
           label: 'Yours, then home',
           play: (perf, answers) =>
-            droneContrast(changes, chosenPc(answers, rung, offered), tonic)(perf),
+            droneContrast(changes, chosenPc(answers, rung, offered), tonic, comping)(perf),
         },
       playReveal: (perf) => {
         const origin = perf.origin();
         perf.note(tonic + 48, origin, 1.2, 0.6);
         perf.note(tonic + 60, origin, 1.2, 0.5);
-        return 1.5 + compOverDrone(perf, changes, origin + 1.5, tonic);
+        return 1.5 + compOverDrone(perf, changes, origin + 1.5, tonic, { instrument: comping });
       },
       tips: HOME_TIPS,
       hint: named
@@ -171,7 +168,7 @@ export const homeExercise: ExerciseType = {
             'Sounds the note the music is resting on, so you know what you are listening for.',
           play: (perf) => {
             perf.note(place(tonic), perf.origin(), 1.4, 0.6, {
-              instrument: CANDIDATE_INSTRUMENT,
+              instrument: CANDIDATE_VOICE,
             });
             return 1.6;
           },
@@ -187,7 +184,10 @@ export const homeExercise: ExerciseType = {
         notes: named
           ? undefined
           : offered
-            .map((pc, i) => `${i + 1}. ${pcNameDual(pc)} — the ${DEGREE_NAMES[mod(pc - tonic, 12)]}`)
+            .map((pc, i) => {
+              const d = mod(pc - tonic, 12);
+              return `${i + 1}. ${degreeNoteName(tonic, d, spoken)} — the ${DEGREE_NAMES[d]}`;
+            })
             .join('   '),
       },
       estimatedSeconds: 12 + clamp(Math.round(ctx.difficulty), 1, 5) * 2,

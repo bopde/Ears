@@ -7,7 +7,9 @@ import {
   slashSymbol, spellInChord,
 } from './chords';
 import { voiceChord } from './voicing';
-import { SCALES, requireScale, scaleNoteNames, scalePitchClasses } from './scales';
+import {
+  DEGREE_NAMES, SCALES, degreeNoteName, requireScale, scaleNoteNames, scalePitchClasses,
+} from './scales';
 import { INTERVALS, intervalLetterSteps, intervalNoteNames, requireInterval } from './intervals';
 import { LETTERS, PITCH_CLASSES, keyName, letterIndexOf, pcName } from './pitch';
 import { mod } from '../lib/util';
@@ -260,3 +262,62 @@ describe('the other places a letter is decided by something', () => {
     expect(intervalLetterSteps(requireInterval('M13'))).toBe(12);
   });
 });
+
+describe('a degree of a key is spelled on the letter it is written on', () => {
+  it('writes the third of A major as a C♯, not a D♭', () => {
+    expect(degreeNoteName(9, 4)).toBe('C♯');
+    expect(degreeNoteName(9, 11), 'the leading note').toBe('G♯');
+    expect(degreeNoteName(3, 4), 'the third of E♭ major').toBe('G');
+    expect(degreeNoteName(10, 3), 'the minor third of B♭').toBe('D♭');
+  });
+
+  it('gives each degree of the scale its own letter', () => {
+    for (const tonic of PITCH_CLASSES) {
+      const major = [0, 2, 4, 5, 7, 9, 11].map((d) => degreeNoteName(tonic, d));
+      const letters = new Set(major.map((n) => n[0])).size;
+      const where = `${keyName(tonic)} major: ${major.join(' ')}`;
+      // F♯ major is the one key this cannot do: its 7th is an E♯, which the
+      // app will not write, so that degree falls back to a plain F and the
+      // key is left with two notes on the letter F. Spelling it correctly
+      // would mean writing a note a reader has to decode.
+      expect(letters, where).toBe(tonic === 6 ? 6 : 7);
+    }
+  });
+
+  it('names the right pitch whatever the spelling', () => {
+    for (const tonic of PITCH_CLASSES) {
+      for (const d of DEGREE_NAMES.keys()) {
+        for (const pref of ['both', 'sharp', 'flat'] as const) {
+          const name = degreeNoteName(tonic, d, pref);
+          expect(sounded(name), `${keyName(tonic)} + ${DEGREE_NAMES[d]} came out ${name}`)
+            .toBe(mod(tonic + d, 12));
+        }
+      }
+    }
+  });
+
+  it('leaves the spelling alone when the learner has asked for one', () => {
+    expect(degreeNoteName(0, 3), 'left to itself').toBe('E♭');
+    expect(degreeNoteName(0, 3, 'sharp'), 'sharps were asked for').toBe('D♯');
+    expect(degreeNoteName(0, 6, 'flat'), 'flats were asked for').toBe('G♭');
+  });
+
+  it('falls back rather than writing a note this app will not spell', () => {
+    // The 4th of F♯ major is a B, and its 7th an E♯ — one of the four
+    // spellings the app refuses. A plain F is better than a note nobody
+    // reads, even though it leaves the key with two Fs.
+    expect(degreeNoteName(6, 11)).toBe('F');
+  });
+});
+
+/** What a spelled name sounds, for checking a spelling against its pitch. */
+const LETTER_PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+
+function sounded(name: string): number {
+  let pc = LETTER_PC[name[0]];
+  for (const ch of name.slice(1)) {
+    if (ch === '♯') pc += 1;
+    if (ch === '♭') pc -= 1;
+  }
+  return mod(pc, 12);
+}

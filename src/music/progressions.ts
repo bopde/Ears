@@ -98,6 +98,29 @@ export const PROGRESSIONS: ProgressionDef[] = [
   P({ id: 'I-IV-V-I', name: 'I–IV–V–I', short: 'I IV V I', tonality: 'major', tier: 1,
       beatsPerChord: 4, core: true, devices: ['cadence'], tags: ['cadence', 'major-key'],
       chords: [C(0, 'maj7', 'I'), C(5, 'maj7', 'IV'), C(7, '7', 'V'), C(0, 'maj7', 'I')] }),
+  P({ id: 'vi-ii-V-I', name: 'vi–ii–V–I', short: 'vi ii V I', tonality: 'major', tier: 2,
+      beatsPerChord: 4, core: true, voicing: 'rootless', devices: ['cadence', 'cycle'],
+      tags: ['cadence', 'major-key', 'turnaround'],
+      // Four roots, each a fifth below the last. The ii–V–I with one more
+      // link on the front, and the shape most standards end on.
+      chords: [C(9, 'm7', 'vi'), C(2, 'm7', 'ii'), C(7, '7', 'V'), C(0, 'maj7', 'I')],
+      blurb: 'The cycle of fifths, four chords of it, landing home.' }),
+  P({ id: 'doo-wop', name: 'I–vi–IV–V', short: 'I vi IV V', tonality: 'major', tier: 1,
+      beatsPerChord: 4, core: true, voicing: 'close', devices: ['cadence', 'turnaround'],
+      tags: ['cadence', 'major-key', 'soul', 'turnaround'],
+      // One chord away from I–vi–ii–V, and they are the pair worth hearing
+      // against each other: a IV and a ii share two notes, and only the
+      // bass says which it was.
+      chords: [C(0, 'maj7', 'I'), C(9, 'm7', 'vi'), C(5, 'maj7', 'IV'), C(7, '7', 'V')],
+      blurb: 'The soul turnaround: like I–vi–ii–V, but the third chord is a fourth lower.' }),
+  P({ id: 'sus-resolution', name: 'ii–V sus–V–I', short: 'sus V I', tonality: 'major', tier: 3,
+      beatsPerChord: 4, core: true, voicing: 'rootless', devices: ['ii-V-I', 'suspension'],
+      tags: ['cadence', 'major-key'],
+      // The bass holds the V through both chords while the 4th above it
+      // falls to the 3rd. Nothing moves underneath, which is the point:
+      // the tension arrives and resolves without the root going anywhere.
+      chords: [C(2, 'm7', 'ii'), C(7, '7sus4', 'V'), C(7, '7', 'V'), C(0, 'maj7', 'I')],
+      blurb: 'The 4th held over the V and then let go — the sound of a ballad settling.' }),
   P({ id: 'I-vi-ii-V', name: 'I–vi–ii–V turnaround', short: 'I vi ii V', tonality: 'major', tier: 2,
       beatsPerChord: 4, core: true, devices: ['turnaround'], tags: ['turnaround', 'major-key'],
       chords: [C(0, 'maj7', 'I'), C(9, 'm7', 'vi'), C(2, 'm7', 'ii'), C(7, '7', 'V')],
@@ -211,6 +234,50 @@ export const PROGRESSIONS: ProgressionDef[] = [
       tags: ['blues', 'minor-key'],
       chords: [C(0, 'm7', 'i'), C(5, 'm7', 'iv'), C(0, 'm7', 'i'), C(7, '7alt', 'V')] }),
 
+  // ── Whole forms ──────────────────────────────────────────────────────────
+  // A chorus end to end rather than the four bars that name it. Fragments
+  // teach the device; only the whole thing teaches where you are in it, and
+  // a player who has met bars 1–4 and bars 7–12 separately still cannot sit
+  // in on a blues.
+  //
+  // Two beats to the bar rather than four, so a whole chorus is a twelve
+  // second listen instead of a twenty-five second one. The changes keep
+  // their places relative to each other, which is what is being recognised;
+  // at four beats a chorus is longer than any other question in the app and
+  // the replay button turns a session into a sit.
+  P({ id: 'blues-12-bar', name: 'Jazz blues — whole chorus', short: 'Blues chorus',
+      tonality: 'major', tier: 3, beatsPerChord: 2, core: true, voicing: 'shell', devices: ['blues', 'form'],
+      tags: ['blues', 'form', 'whole-form'],
+      chords: [C(0, '9', 'I', { arrow: 'none' }), C(0, '9', 'I'), C(0, '9', 'I'), C(0, '9', 'I'),
+               C(5, '13', 'IV'), C(5, '13', 'IV'), C(0, '9', 'I'), C(0, '9', 'I'),
+               C(2, 'm7', 'ii'), C(7, '13', 'V'), C(0, '9', 'I'), C(7, '13', 'V')],
+      blurb: 'Twelve bars the plain way: four of them on I before the IV arrives.' }),
+  P({ id: 'blues-quick-change', name: 'Jazz blues — quick change', short: 'Quick change',
+      tonality: 'major', tier: 4, beatsPerChord: 2, core: true, voicing: 'shell',
+      devices: ['blues', 'form', 'diminished-passing'], tags: ['blues', 'form', 'whole-form'],
+      // The IV in bar 2 is the change, and everything after bar 5 is the
+      // jazz blues proper: the °7 climbing out of the IV, the VI7 turning
+      // the eighth bar towards the ii.
+      chords: [C(0, '9', 'I', { arrow: 'none' }), C(5, '13', 'IV'), C(0, '9', 'I'), C(0, '9', 'I'),
+               C(5, '13', 'IV'), C(6, 'dim7', '♯iv', { note: 'passing' }), C(0, '9', 'I'),
+               C(9, '7b9', 'V/ii'), C(2, 'm9', 'ii'), C(7, '13', 'V'), C(0, '9', 'I'),
+               C(7, '13', 'V')],
+      blurb: 'The same twelve bars with the IV in bar 2 — the one bar that tells them apart.' }),
+  P({ id: 'minor-blues-full', name: 'Minor blues — whole chorus', short: 'Min chorus',
+      tonality: 'minor', tier: 4, beatsPerChord: 2, core: true, voicing: 'shell',
+      devices: ['blues', 'form'], tags: ['blues', 'form', 'minor-key', 'whole-form'],
+      chords: [C(0, 'm7', 'i', { arrow: 'none' }), C(0, 'm7', 'i'), C(0, 'm7', 'i'),
+               C(0, 'm7', 'i'), C(5, 'm7', 'iv'), C(5, 'm7', 'iv'), C(0, 'm7', 'i'),
+               C(0, 'm7', 'i'), C(8, '13', '♭VI'), C(7, '7alt', 'V'), C(0, 'm7', 'i'),
+               C(7, '7alt', 'V')],
+      blurb: 'Twelve bars in minor: ♭VI and an altered V where a major blues puts ii–V.' }),
+  P({ id: 'blues-8-bar', name: 'Eight-bar blues', short: 'Blues 8', tonality: 'major',
+      tier: 3, beatsPerChord: 4, core: true, voicing: 'shell', devices: ['blues', 'form'],
+      tags: ['blues', 'form', 'whole-form'],
+      chords: [C(0, '9', 'I', { arrow: 'none' }), C(7, '9', 'V'), C(5, '9', 'IV'), C(5, '9', 'IV'),
+               C(0, '9', 'I'), C(7, '9', 'V'), C(0, '9', 'I'), C(7, '9', 'V')],
+      blurb: 'Half a chorus shorter, and the V arrives in bar 2 rather than bar 9.' }),
+
   // ── Modal ────────────────────────────────────────────────────────────────
   P({ id: 'so-what', name: 'Modal shift up a half step', short: 'Modal shift', tonality: 'modal',
       tier: 3, beatsPerChord: 4, core: true, voicing: 'quartal', devices: ['modal'], tags: ['modal'],
@@ -222,6 +289,41 @@ export const PROGRESSIONS: ProgressionDef[] = [
       chords: [C(0, 'maj7', 'I'), C(3, 'maj7', '♭III'), C(6, 'maj7', '♯IV'),
                C(9, 'maj7', 'VI'), C(0, 'maj7', 'I')],
       blurb: 'One chord shape moved in equal steps — no key centre survives it.' }),
+
+  // ── Funk, soul and vamps ─────────────────────────────────────────────────
+  // Two or three chords that go round rather than anywhere, which is most
+  // of what a first jam is actually built on. Nothing resolves, so the ear
+  // has nothing to count from but the colour of each chord against the one
+  // the vamp keeps coming home to.
+  P({ id: 'dorian-vamp', name: 'Dorian vamp', short: 'Dorian i IV', tonality: 'modal',
+      tier: 2, beatsPerChord: 4, core: true, voicing: 'rootless', devices: ['modal', 'vamp'],
+      tags: ['modal', 'funk', 'vamp'],
+      // The IV is a dominant 7th and stays one: that major 6th over a minor
+      // tonic is the whole sound, and writing it as a plain IV loses it.
+      chords: [C(0, 'm7', 'i'), C(5, '7', 'IV'), C(0, 'm7', 'i')],
+      blurb: 'Minor 7th to a dominant a fourth up and back — the Dorian 6th is the sound.' }),
+  P({ id: 'mixolydian-vamp', name: 'Mixolydian vamp', short: 'I ♭VII IV', tonality: 'modal',
+      tier: 2, beatsPerChord: 4, core: true, voicing: 'close', devices: ['modal', 'vamp'],
+      tags: ['modal', 'soul', 'vamp'],
+      chords: [C(0, '7', 'I'), C(10, 'maj', '♭VII'), C(5, 'maj', 'IV')],
+      blurb: 'The flat 7th below the tonic, which is what says Mixolydian rather than major.' }),
+  P({ id: 'funk-vamp', name: 'Funk ♯9 vamp', short: '7♯9 vamp', tonality: 'major',
+      tier: 3, beatsPerChord: 4, core: true, voicing: 'shell', devices: ['vamp', 'blues'],
+      tags: ['funk', 'vamp', 'blues'],
+      // A ♯9 over a dominant is the minor third and the major third at once,
+      // which is the blues written down rather than a tension added to it.
+      chords: [C(0, '7#9', 'I'), C(5, '9', 'IV'), C(0, '7#9', 'I')],
+      blurb: 'The chord with both thirds in it, sitting still.' }),
+  P({ id: 'phrygian-vamp', name: 'Phrygian vamp', short: 'i ♭II', tonality: 'modal',
+      tier: 4, beatsPerChord: 4, core: true, voicing: 'spread', devices: ['modal', 'vamp'],
+      tags: ['modal', 'vamp'],
+      chords: [C(0, 'm7', 'i'), C(1, 'maj7', '♭II'), C(0, 'm7', 'i')],
+      blurb: 'A major chord a half step above home: the sound of Spain, and of nothing moving.' }),
+  P({ id: 'cantaloupe', name: 'Minor vamp down a third', short: 'Minor vamp', tonality: 'minor',
+      tier: 3, beatsPerChord: 4, core: true, voicing: 'quartal', devices: ['modal', 'vamp'],
+      tags: ['modal', 'funk', 'vamp', 'minor-key'],
+      chords: [C(0, 'm7', 'i'), C(8, '9', '♭VI'), C(9, 'm7', 'VI'), C(0, 'm7', 'i')],
+      blurb: 'Minor tonic, a dominant on the ♭6, then a minor chord a half step above it.' }),
 
   // ── Advanced movement ────────────────────────────────────────────────────
   P({ id: 'coltrane-cell', name: 'Coltrane changes', short: 'Coltrane', tonality: 'major',

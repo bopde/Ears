@@ -108,13 +108,24 @@ export const bassLineExercise: ExerciseType = {
     const pool = poolFor(ctx.settings, level);
     if (!pool.length) return null;
 
-    // A line is several degrees at once, so it stands on the hardest of
-    // them: that is the one the wish list can usefully ask for and the one
-    // that decides whether the line suits the level. The same chooser the
-    // rest of the app uses, which spends three draws in ten ignoring the
-    // wish list — without that, a line is least likely to come round just
-    // after it was heard, which is the one thing a learner could play.
-    const def = chooseTarget(ctx, pool, (p) => degreeConceptId(peak(p)),
+    // Which degree a line counts as, for the wish list. A line is several
+    // degrees at once and every one of them is answered, so when the model
+    // asks for a degree the line lands on, this is a line that asks it.
+    //
+    // The hardest degree only where none of them is wanted. Standing every
+    // line on its peak is what the first version did, and it left the
+    // tonic and the fifth unreachable: they are what lines are built from,
+    // so no line is ever hard on account of them, and asking for either
+    // changed the questions not at all. The tier still comes from the peak
+    // either way, because what makes a line hard is its hardest step
+    // however the line came to be chosen.
+    const stands = (p: ProgressionDef): number => uniq(rootDegrees(p, 0))
+      .find((d) => ctx.targetConcepts.includes(degreeConceptId(d))) ?? peak(p);
+    // The same chooser the rest of the app uses, which spends three draws
+    // in ten ignoring the wish list — without that, a line is least likely
+    // to come round just after it was heard, which is the one thing a
+    // learner could play.
+    const def = chooseTarget(ctx, pool, (p) => degreeConceptId(stands(p)),
       (p) => DEGREE_TIER[peak(p)] ?? 3);
     if (!def) return null;
     const tonic = chooseKey(ctx);
@@ -170,8 +181,8 @@ export const bassLineExercise: ExerciseType = {
         detail: `${keyName(tonic, keyTonality(def))} ${keyTonality(def)}  ·  ${def.name}`,
         // The same line twice: as notes, for taking to an instrument, and as
         // motion, which is the part that carries to the next key.
-        notes: `${degrees.map((d) => degreeNoteName(tonic, d, spoken)).join(' → ')}`
-          + `  ·  ${changes.motion}`,
+        notes: [degrees.map((d) => degreeNoteName(tonic, d, spoken)).join(' → '),
+          changes.motion].filter(Boolean).join('  ·  '),
         rows: revealRows(changes.realised, changes.voicings, changes.bass, ctx.settings),
         heardIn: heardIn(def.id),
       },

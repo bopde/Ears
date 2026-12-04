@@ -479,6 +479,15 @@ export function rootMotion(bass: readonly BassNote[]): string[] {
 }
 
 /**
+ * The most moves the motion line will read out.
+ *
+ * Above every progression in the library but the three whole choruses,
+ * which is the point: the line is for the four-bar devices it was written
+ * for, where the motion is the whole content of the question.
+ */
+export const MOTION_LIMIT = 8;
+
+/**
  * The same thing as one line, for the reveal.
  *
  * A hint about what to listen for next time, not a lesson: repeated moves are
@@ -490,6 +499,13 @@ export function rootMotionLine(bass: readonly BassNote[]): string {
   // A line cliché holds one root the whole way; counting the times it does
   // nothing would be a strange way to say so.
   if (moves.every((m) => m === 'stays')) return 'Bass stays on one note throughout.';
+  // A whole blues chorus is eleven moves, and reading them out is a
+  // paragraph that teaches nothing: by the fourth "then falls a fifth" the
+  // reader has lost the thread, and the rows above say the same thing in a
+  // form you can follow. The line earns its place on the four-bar devices
+  // it was written for, where the motion is the whole point. Eight is above
+  // every progression in the library but the three whole choruses.
+  if (moves.length > MOTION_LIMIT) return '';
   const runs: Array<{ move: string; count: number }> = [];
   for (const move of moves) {
     const last = runs[runs.length - 1];

@@ -302,7 +302,10 @@ describe('renaming what a reader sees, not what a profile stores', () => {
     expect([...VOICING_STYLES]).toEqual([
       'close', 'spread', 'drop2', 'rootless', 'shell', 'quartal', 'upperStructure',
     ]);
-    expect(PROGRESSIONS.map((p) => p.id)).toEqual([
+    // Same two lists again, and for the same reason: a learner's settings
+    // name the progressions they have turned on, so a renamed id silently
+    // switches one off.
+    for (const id of [
       'ii-V-I', 'I-IV-V-I', 'I-vi-ii-V', 'I-VI7-ii-V', 'iii-VI-ii-V', 'deceptive',
       'ii-V-i-minor', 'minor-ii-V-i-alt', 'line-cliche', 'minor-plagal', 'tritone-sub',
       'backdoor', 'dim-passing', 'V-of-V', 'V-of-IV', 'bVI-bVII-I',
@@ -310,6 +313,20 @@ describe('renaming what a reader sees, not what a profile stores', () => {
       'blues-turnaround', 'minor-blues', 'so-what', 'constant-structure', 'coltrane-cell',
       'coltrane-substitution', 'giant-steps-head', 'dominant-cycle', 'rhythm-changes-b',
       'stella-opening', 'modulation-up-tone', 'modulation-to-IV', 'rapid-ii-V',
+    ]) {
+      expect(PROGRESSIONS.map((p) => p.id), `progression ${id} was stored once`).toContain(id);
+    }
+    expect(PROGRESSIONS.map((p) => p.id)).toEqual([
+      'ii-V-I', 'I-IV-V-I', 'vi-ii-V-I', 'doo-wop', 'sus-resolution', 'I-vi-ii-V',
+      'I-VI7-ii-V', 'iii-VI-ii-V', 'deceptive', 'ii-V-i-minor', 'minor-ii-V-i-alt',
+      'line-cliche', 'minor-plagal', 'tritone-sub', 'backdoor', 'dim-passing', 'V-of-V',
+      'V-of-IV', 'bVI-bVII-I', 'descending-turnaround', 'diatonic-cycle',
+      'rhythm-changes-a', 'blues-opening', 'blues-turnaround', 'minor-blues',
+      'blues-12-bar', 'blues-quick-change', 'minor-blues-full', 'blues-8-bar', 'so-what',
+      'constant-structure', 'dorian-vamp', 'mixolydian-vamp', 'funk-vamp',
+      'phrygian-vamp', 'cantaloupe', 'coltrane-cell', 'coltrane-substitution',
+      'giant-steps-head', 'dominant-cycle', 'rhythm-changes-b', 'stella-opening',
+      'modulation-up-tone', 'modulation-to-IV', 'rapid-ii-V',
     ]);
     expect(Object.keys(defaultSettings()).sort()).toEqual([
       'accidental', 'adaptive', 'answerDelay', 'autoAdvance', 'chordQualities', 'colours',
@@ -345,7 +362,12 @@ describe('renaming what a reader sees, not what a profile stores', () => {
     expect(loaded.skills['chord:maj7'].strength).toBe(0.74);
     expect(loaded.skills['progression:rhythm-changes-a'].attempts).toBe(4);
     expect(loaded.settings.difficulty, 'the level the control sets').toBe(4);
-    expect(loaded.settings.exerciseTypes).toEqual(['progression', 'key']);
+    // The two it chose, still chosen and in the order it chose them, with
+    // the exercises added since handed over by the version-5 migration.
+    // What this test is about is that nothing was renamed out from under
+    // it: 'progression' and 'key' still name exercises that exist.
+    expect(loaded.settings.exerciseTypes)
+      .toEqual(['progression', 'key', 'degree', 'bass-degree']);
     expect(loaded.streak.count).toBe(3);
     // And the exercises those ids name are still there to practise.
     for (const id of loaded.settings.exerciseTypes!) {

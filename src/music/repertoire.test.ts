@@ -18,6 +18,10 @@ import { makeRng } from '../lib/rng';
 
 const ids = new Set(PROGRESSIONS.map((p) => p.id));
 
+/** A title or a query as the words in it, so punctuation is not the test. */
+const words = (text: string): string[] =>
+  text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
+
 /**
  * The progressions the 3 Dec 2026 review left open.
  *
@@ -68,9 +72,32 @@ describe('the links are searches, and carry nothing but the tune', () => {
         }
         expect(url, ref.title).toMatch(/^https:\/\/www\.youtube\.com\/results\?search_query=/);
         const query = decodeURIComponent(new URL(url!).searchParams.get('search_query')!);
-        expect(query, `${ref.title} searches for itself`).toBe(`${ref.title} jazz`);
+        // The tune's name, and a word or two to land the reader on the
+        // right record: "jazz" by default, the artist where a soul or rock
+        // title would otherwise find somebody's jazz cover of it. An
+        // override may add to the title; it may not search for a different
+        // tune, and it never carries the place in the tune, which as a
+        // search term finds nothing.
+        for (const word of words(ref.title)) {
+          expect(words(query), `${ref.title} searches for itself`).toContain(word);
+        }
+        expect(query, `${ref.title} searches for nothing else`)
+          .toBe(ref.search ?? `${ref.title} jazz`);
+        if (ref.where) {
+          expect(query, `${ref.title} leaves "${ref.where}" out of the query`)
+            .not.toContain(ref.where);
+        }
       }
     }
+  });
+
+  it('names the artist where "jazz" would find a cover instead', () => {
+    const stand = heardIn('doo-wop').find((r) => r.title === 'Stand By Me')!;
+    expect(searchUrl(stand), 'the record, not a jazz trio playing it')
+      .toBe('https://www.youtube.com/results?search_query=Stand%20By%20Me%20Ben%20E%20King');
+    const moon = heardIn('vi-ii-V-I').find((r) => r.title === 'Fly Me to the Moon')!;
+    expect(searchUrl(moon), 'a standard needs no help')
+      .toBe('https://www.youtube.com/results?search_query=Fly%20Me%20to%20the%20Moon%20jazz');
   });
 
   it('puts the place in the tune in the text and not in the query', () => {

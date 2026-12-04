@@ -4,12 +4,12 @@ import {
 } from './performer';
 import {
   REFERENCE_VOICING_IDS, referenceBassCaption, referenceBassStyle, referenceNoteNames,
-  referenceVoicings, rootMotion, rootMotionLine,
+  MOTION_LIMIT, referenceVoicings, rootMotion, rootMotionLine,
 } from './reference';
 import { approachFromAbove, bassStyleFor } from '../exercises/voicing-plan';
 import { getExerciseType } from '../exercises/registry';
 import { defaultSettings, normaliseSettings, type PracticeSettings } from '../session/settings';
-import { PROGRESSIONS, realiseProgression } from '../music/progressions';
+import { PROGRESSIONS, realiseProgression, requireProgression } from '../music/progressions';
 import { voiceProgression } from '../music/voicing';
 import { PITCH_CLASSES, REGISTER } from '../music/pitch';
 import { FakePerformer } from '../test-support';
@@ -240,12 +240,21 @@ describe('the walking line never fakes a tritone substitution', () => {
     // progressions whose roots slide down a half step.
     expect(approachFromAbove(settings, 4)).toBe(false);
     expect(approachFromAbove(settings, 5)).toBe(true);
-    // Turn those progressions off and the rule relaxes with them.
+    // Turn those progressions off and the rule relaxes with them. Which
+    // they are is read from the library rather than listed, the same way
+    // the rule itself reads it: a list written down here would go stale the
+    // next time a progression with a half-step slide in it is added, and
+    // the test would then be asserting the library of the day it was
+    // written rather than the rule.
+    const slides = (p: { chords: readonly { degree: number }[] }) => {
+      const roots = p.chords.map((c) => c.degree);
+      return roots.some((d, i) => i > 0 && mod(roots[i - 1] - d, 12) === 1);
+    };
     const without = normaliseSettings({
-      progressions: PROGRESSIONS
-        .filter((p) => !['tritone-sub', 'descending-turnaround', 'so-what'].includes(p.id))
-        .map((p) => p.id),
+      progressions: PROGRESSIONS.filter((p) => !slides(p)).map((p) => p.id),
     });
+    expect(PROGRESSIONS.filter(slides).length, 'there are some to turn off')
+      .toBeGreaterThan(2);
     expect(approachFromAbove(without, 2)).toBe(true);
   });
 
@@ -297,23 +306,47 @@ describe('the root-motion line describes what played', () => {
     expect(line('ii-V-I')).toBe('Bass falls a fifth, then rises a fourth.');
     expect(line('tritone-sub')).toBe('Bass falls a half step twice.');
     expect(line('line-cliche')).toBe('Bass stays on one note throughout.');
+    // And past the limit there is no line at all. Eleven moves read out in
+    // a row is a paragraph of "then falls a fifth" that nobody finishes,
+    // and the rows above it say the same thing in a form you can follow.
+    expect(line('rhythm-changes-a'), 'seven moves is still a line').toMatch(/^Bass /);
+    for (const id of ['blues-12-bar', 'blues-quick-change', 'minor-blues-full']) {
+      expect(line(id), `${id} is a chorus, not a line`).toBe('');
+    }
   });
 
   it('is in the reveal of every changes question', () => {
     // On the notes line rather than the detail: the detail is now the
     // functional analysis, which is what a chart would be marked up with.
+    let lines = 0;
+    let choruses = 0;
     for (const id of ['progression']) {
       const type = getExerciseType(id)!;
       for (let d = 1; d <= 5; d++) {
-        for (let seed = 0; seed < 6; seed++) {
+        for (let seed = 0; seed < 40; seed++) {
           const q = type.generate({
             rng: makeRng(seed * 13 + d * 3), difficulty: d, settings, targetConcepts: [],
           });
           if (!q) continue;
+          const def = requireProgression(q.conceptIds
+            .find((c) => c.startsWith('progression:'))!.slice('progression:'.length));
+          if (def.chords.length - 1 > MOTION_LIMIT) {
+            // A whole chorus has no motion line, and must not leave the
+            // separator behind where one used to be.
+            expect(q.reveal.notes, `${id}@${d} chorus`).not.toMatch(/Bass /);
+            expect(q.reveal.notes ?? '', `${id}@${d} chorus still names its voicing`)
+              .toMatch(/^[^·]+$/);
+            choruses += 1;
+            continue;
+          }
           expect(q.reveal.notes, `${id}@${d}`).toMatch(/Bass (falls|rises|stays)/);
+          lines += 1;
         }
       }
     }
+    // Both branches were walked, so neither claim passed by never happening.
+    expect(lines, 'questions with a motion line').toBeGreaterThan(100);
+    expect(choruses, 'whole choruses, which have none').toBeGreaterThan(3);
   });
 
   it('describes the line the audio actually schedules', () => {
@@ -328,6 +361,11 @@ describe('the root-motion line describes what played', () => {
         const scheduled = rootMotionLine(
           perf.bass.map((b) => ({ ...b, beats: 1, velocity: 0.7 })),
         );
+        if (!scheduled) {
+          expect(q.reveal.notes, `@${d}#${seed} says nothing about the motion`)
+            .not.toMatch(/Bass /);
+          continue;
+        }
         expect(q.reveal.notes, `@${d}#${seed}`).toContain(scheduled);
       }
     }

@@ -192,7 +192,10 @@ export const progressionExercise: ExerciseType = {
         // Then what to listen for next time: the motion between the roots,
         // read off the bass notes that were actually scheduled rather than
         // off the numerals, so it cannot describe something else.
-        notes: `${changes.motion}  ·  ${voicingLabel(changes.voicingStyle)}`,
+        // The motion line is empty for a whole chorus, where reading out
+        // eleven moves is no help; the voicing still gets named.
+        notes: [changes.motion, voicingLabel(changes.voicingStyle)]
+          .filter(Boolean).join('  ·  '),
         rows: revealRows(changes.realised, changes.voicings, changes.bass, ctx.settings),
       },
       estimatedSeconds: Math.round(changes.seconds(tempoFor(ctx, 118))) + 12,

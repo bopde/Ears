@@ -169,6 +169,38 @@ describe('the exercise claims only what it can ask', () => {
     expect(rate([wanted]), 'asked for the 6').toBeGreaterThan(rate([]) + 0.04);
   });
 
+  it('reaches the degrees no line is hard on account of', () => {
+    // A line stands on its hardest degree, and for a while that was the
+    // only degree the wish list could ask for. The tonic and the fifth are
+    // never the hardest thing in a line — they are what lines are built
+    // from — so a learner weak on either was sent nothing at all: asking
+    // for them changed the questions not one question in a hundred.
+    //
+    // Level 5, where every degree is reachable, and odds rather than rates
+    // because the tonic is in nine lines out of ten before anyone asks.
+    const odds = (p: number) => p / (1 - p);
+    for (const degree of [0, 7]) {
+      const wanted = degreeConceptId(degree);
+      const rate = (targets: string[]) => {
+        let hits = 0;
+        let count = 0;
+        for (let seed = 0; seed < 500; seed += 1) {
+          const q = bass.generate(context(5, seed * 101 + 7, { targetConcepts: targets }));
+          if (!q) continue;
+          count += 1;
+          if (q.conceptIds.includes(wanted)) hits += 1;
+        }
+        return hits / count;
+      };
+      const [withWish, without] = [rate([wanted]), rate([])];
+      expect(
+        odds(withWish) / odds(without),
+        `${DEGREE_NAMES[degree]}: ${(withWish * 100).toFixed(0)}% asked, `
+          + `${(without * 100).toFixed(0)}% not`,
+      ).toBeGreaterThan(1.25);
+    }
+  });
+
   it('moves the key around rather than drilling one', () => {
     expect(uniq([...asked(2, 50)].map(({ q }) => q.keyPc!)).length, 'keys heard')
       .toBeGreaterThan(8);

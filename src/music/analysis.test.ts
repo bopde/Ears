@@ -17,6 +17,9 @@ import { mod } from '../lib/util';
 const TABLE: Record<string, string> = {
   'ii-V-I': '⌊ii7 – V7⌋ → I∆7',
   'I-IV-V-I': 'I∆7 – IV∆7 – V7 → I∆7',
+  'vi-ii-V-I': 'vi7 – ⌊ii7 – V7⌋ → I∆7',
+  'doo-wop': 'I∆7 – vi7 – IV∆7 – V7',
+  'sus-resolution': 'ii7 – V7sus4 – V7 → I∆7',
   'I-vi-ii-V': 'I∆7 – vi7 – ⌊ii7 – V7⌋',
   'I-VI7-ii-V': 'I∆7 – V7/ii → ⌊ii7 – V7⌋',
   'iii-VI-ii-V': 'iii7 – V7/ii → ⌊ii7 – V7⌋',
@@ -38,8 +41,25 @@ const TABLE: Record<string, string> = {
   'blues-opening': 'I7 – IV7 – I7 – v7',
   'blues-turnaround': 'IV7 – ♯iv°7 (passing) – I7 – V7/ii → ⌊ii7 – V7⌋',
   'minor-blues': 'i7 – iv7 – i7 – V7',
+  // The whole choruses. Bar 4 of a blues is a dominant pointing at the IV,
+  // which is why the arrow lands there and not on bar 1.
+  'blues-12-bar': 'I7 – I7 – I7 – I7 → IV7 – IV7 – I7 – I7 – ⌊ii7 – V7⌋ → I7 – V7',
+  'blues-quick-change':
+    'I7 – IV7 – I7 – I7 → IV7 – ♯iv°7 (passing) – I7 – V7/ii → ⌊ii7 – V7⌋ → I7 – V7',
+  // ♭VI7 to V7alt is a half step down, which is a tritone sub read from the
+  // other end: the dashed arrow is the same relationship as ♭II7 to I.
+  'minor-blues-full': 'i7 – i7 – i7 – i7 – iv7 – iv7 – i7 – i7 – ♭VI7 ⇢ V7 → i7 – V7',
+  'blues-8-bar': 'I7 – V7 – IV7 – IV7 – I7 – V7 → I7 – V7',
   'so-what': 'i7 – ♭ii7 – i7',
   'constant-structure': 'I∆7 – ♭III∆7 – ♯IV∆7 – VI∆7 – I∆7',
+  // The vamps. Each numeral is the function, not the voicing: the ♯9 and
+  // the 13th that make these sound like funk read as plain dominants here,
+  // the same way the blues 9ths do.
+  'dorian-vamp': 'i7 – IV7 – i7',
+  'mixolydian-vamp': 'I7 – ♭VII – IV',
+  'funk-vamp': 'I7 → IV7 – I7',
+  'phrygian-vamp': 'i7 – ♭II∆7 – i7',
+  cantaloupe: 'i7 – ♭VI7 – VI7 – i7',
   'coltrane-cell': 'I∆7 – V7/♭VI → ♭VI∆7 – V7/III → III∆7',
   'coltrane-substitution': 'ii7 – V7/♭VI → ♭VI∆7 – V7/III → III∆7 – V7 → I∆7',
   'giant-steps-head':

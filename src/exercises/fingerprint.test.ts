@@ -123,9 +123,15 @@ describe('the same progression does not always sound the same', () => {
   it('voices it several ways at one level, so the voicing is not the clue', () => {
     // The other half of the shortcut: a progression that always arrived in
     // the same voicing could be learnt as a shape rather than as changes.
+    //
+    // Two thousand draws a level rather than a few hundred, because what is
+    // measured is per progression per level and the library now holds
+    // forty-five of them: at four hundred each one is heard ten times, and
+    // ten hearings cannot tell a progression that varies rarely from one
+    // that never varies at all.
     const heard = new Map<string, { shapes: Set<string>; times: number }>();
     for (const d of [2, 4]) {
-      for (let seed = 0; seed < 400; seed += 1) {
+      for (let seed = 0; seed < 2000; seed += 1) {
         const q = progression.generate(context(d, seed * 37 + d));
         if (!q) continue;
         const perf = new FakePerformer();
@@ -143,9 +149,9 @@ describe('the same progression does not always sound the same', () => {
     // Only where it came up often enough to say anything: a progression
     // heard three times cannot show four voicings, and what is under test
     // is the generator rather than how often the selector reaches for it.
-    const measured = [...heard.entries()].filter(([, at]) => at.times >= 8);
+    const measured = [...heard.entries()].filter(([, at]) => at.times >= 25);
     expect(measured.length, 'progressions heard often enough to judge')
-      .toBeGreaterThan(20);
+      .toBeGreaterThan(80);
     for (const [key, at] of measured) {
       expect(at.shapes.size, `${key} was voiced one way in ${at.times} hearings`)
         .toBeGreaterThan(1);
@@ -156,6 +162,6 @@ describe('the same progression does not always sound the same', () => {
     // m11 chords with genuinely little to vary.
     const varied = measured.filter(([, at]) => at.shapes.size >= 3).length;
     expect(varied / measured.length, `${varied} of ${measured.length} had three or more`)
-      .toBeGreaterThan(0.8);
+      .toBeGreaterThan(0.9);
   });
 });

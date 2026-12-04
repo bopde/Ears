@@ -90,13 +90,24 @@ describe('question generation', () => {
       });
 
       it('does not park the right answer in the same slot', () => {
-        const positions = new Set<number>();
+        // Per field, and the widest spread any of them manages. What this
+        // catches is a generator that builds its options around the answer
+        // and forgets to shuffle, which parks every field at once. Asking
+        // it of each field separately would instead catch the music: the
+        // last chord of a cadence is the tonic nearly every time, and a
+        // learner who answers "1" there and is right has learnt a true
+        // thing about cadences rather than beaten the exercise.
+        const positions = new Map<string, Set<number>>();
         for (let seed = 0; seed < 30; seed++) {
           const question = type.generate(context(3, seed * 7919))!;
-          const field = question.fields[question.fields.length - 1];
-          positions.add(field.options.findIndex((o) => o.id === question.correct[field.key]));
+          for (const field of question.fields) {
+            const at = field.options.findIndex((o) => o.id === question.correct[field.key]);
+            const seen = positions.get(field.key) ?? new Set<number>();
+            positions.set(field.key, seen.add(at));
+          }
         }
-        expect(positions.size, `${type.id} shuffles answers`).toBeGreaterThan(2);
+        const spread = Math.max(...[...positions.values()].map((s) => s.size));
+        expect(spread, `${type.id} shuffles answers`).toBeGreaterThan(2);
       });
 
       it('leans towards the concepts the selector asks for', () => {

@@ -721,6 +721,19 @@ function optionIsTrue(
       if (!Number.isInteger(at) || spoken[at] === undefined) return null;
       return mod(spoken[at].midi - q.keyPc, 12) === Number(option.id);
     }
+    case 'bass-degree': {
+      // The one exercise whose answer the bass itself states. Every chord
+      // contributes exactly one note the line calls its root, in order, so
+      // the Nth of them is the Nth chord's root — and the answer is how far
+      // that is above the key the question declares.
+      if (q.keyPc === null) return null;
+      const at = Number(field.key.slice(1));
+      const roots = perf.bass
+        .filter((b) => b.role === 'root')
+        .sort((a, b) => a.beat - b.beat);
+      if (!Number.isInteger(at) || roots[at] === undefined) return null;
+      return mod(roots[at].midi - q.keyPc, 12) === Number(option.id);
+    }
     case 'home': {
       // Naming the note is the key-centre question and is exempt for the
       // same reason; the rungs below it are not, and this is what they

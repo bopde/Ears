@@ -3,6 +3,7 @@ import { chordFullExercise, chordQualityExercise } from './chord';
 import { colourExercise } from './colour';
 import { inversionExercise } from './inversion';
 import { intervalExercise } from './interval';
+import { bassLineExercise } from './bassline';
 import { degreeExercise } from './degree';
 import { homeExercise } from './home';
 import { keyExercise } from './key';
@@ -25,6 +26,7 @@ export const EXERCISE_TYPES: ExerciseType[] = [
   inversionExercise,
   intervalExercise,
   degreeExercise,
+  bassLineExercise,
   homeExercise,
   keyExercise,
   modeExercise,

@@ -202,6 +202,7 @@ describe('the names themselves', () => {
       'progression-chord': 'Chords in context',
       'guide-tones': 'Guide tones',
       degree: 'Scale degrees',
+      'bass-degree': 'Bass lines',
       home: 'Finding home',
       key: 'Key centre',
       mode: 'Modes',
@@ -278,8 +279,9 @@ describe('renaming what a reader sees, not what a profile stores', () => {
       expect(EXERCISE_TYPES.map((t) => t.id), `exercise ${id} was stored once`).toContain(id);
     }
     expect(EXERCISE_TYPES.map((t) => t.id)).toEqual([
-      'chord-quality', 'chord-full', 'colour', 'chord-inversion', 'interval', 'degree', 'home',
-      'key', 'mode', 'progression', 'progression-chord', 'voicing', 'guide-tones',
+      'chord-quality', 'chord-full', 'colour', 'chord-inversion', 'interval', 'degree',
+      'bass-degree', 'home', 'key', 'mode', 'progression', 'progression-chord', 'voicing',
+      'guide-tones',
     ]);
     expect(CHORD_QUALITIES.map((q) => q.id)).toEqual([
       'maj', 'min', 'dim', 'aug', 'sus4', 'sus2', 'maj7', 'm7', '7', 'm7b5', 'dim7',

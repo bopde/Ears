@@ -16,6 +16,7 @@ export const EXERCISE_TYPE_IDS = [
   'chord-inversion',
   'interval',
   'degree',
+  'bass-degree',
   'home',
   'key',
   'mode',

@@ -6,7 +6,8 @@ import {
 } from './engine';
 import { Performer } from './performer';
 import {
-  BASS_INSTRUMENT, BASS_LEVEL, DRUM, DRUM_INSTRUMENT, METAL_RATIOS, drumSeconds,
+  BASS_INSTRUMENT, BASS_LEVEL, DRUM, DRUM_INSTRUMENT, HAT_HZ, HAT_TAU, METAL_RATIOS,
+  RIDE_WASH_HZ, RIDE_WASH_TAU, drumSeconds,
 } from './instruments';
 import { playReference, playReferenceChord, referenceVoicings } from './reference';
 import { PROGRESSIONS, realiseProgression } from '../music/progressions';
@@ -545,6 +546,117 @@ function rms(data: Float32Array, from: number, to: number): number {
   return Math.sqrt(sum / Math.max(1, b - a));
 }
 
+/**
+ * A band of the signal, as two cascaded one-pole passes at each end.
+ *
+ * Gentle, and deliberately so: a steep filter here would be measuring its
+ * own skirts. What is wanted is "roughly this part of the sound", which is
+ * how a listener hears a band too.
+ */
+function banded(data: Float32Array, lo: number, hi: number): Float32Array {
+  const out = highpassed(data, lo);
+  const a = Math.exp((-2 * Math.PI * hi) / RATE);
+  let low = out;
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Float32Array(low.length);
+    let prev = 0;
+    for (let i = 0; i < low.length; i++) { prev = a * prev + (1 - a) * low[i]; next[i] = prev; }
+    low = next;
+  }
+  return low;
+}
+
+/** Radix-2 FFT magnitudes, Hann-windowed so a peak is a peak. */
+function spectrum(samples: Float32Array): Float64Array {
+  let n = 1;
+  while (n * 2 <= samples.length) n *= 2;
+  const re = new Float64Array(n);
+  const im = new Float64Array(n);
+  for (let i = 0; i < n; i++) re[i] = samples[i] * 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)));
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = (-2 * Math.PI) / len;
+    for (let i = 0; i < n; i += len) {
+      for (let k = 0; k < len / 2; k++) {
+        const wr = Math.cos(ang * k);
+        const wi = Math.sin(ang * k);
+        const ur = re[i + k];
+        const ui = im[i + k];
+        const vr = re[i + k + len / 2] * wr - im[i + k + len / 2] * wi;
+        const vi = re[i + k + len / 2] * wi + im[i + k + len / 2] * wr;
+        re[i + k] = ur + vr;
+        im[i + k] = ui + vi;
+        re[i + k + len / 2] = ur - vr;
+        im[i + k + len / 2] = ui - vi;
+      }
+    }
+  }
+  const mag = new Float64Array(n / 2);
+  for (let i = 0; i < n / 2; i++) mag[i] = Math.hypot(re[i], im[i]);
+  return mag;
+}
+
+/**
+ * Spectral flatness, or Wiener entropy: the geometric mean of the power
+ * spectrum over its arithmetic mean, across one band.
+ *
+ * 1 is white noise — every bin the same — and it falls towards 0 as the
+ * energy gathers into a few peaks. It is the standard way to ask whether
+ * something is noise or tones, and the only measurement here that can tell
+ * a cymbal from a tin can.
+ */
+function flatness(mag: Float64Array, from: number, to: number): number {
+  const binHz = RATE / (mag.length * 2);
+  let logs = 0;
+  let sum = 0;
+  let n = 0;
+  for (let i = Math.ceil(from / binHz); i < Math.min(mag.length, to / binHz); i++) {
+    const power = mag[i] * mag[i] + 1e-20;
+    logs += Math.log(power);
+    sum += power;
+    n += 1;
+  }
+  return Math.exp(logs / n) / (sum / n);
+}
+
+/** The control for that: noise with the drum's own band shape and decay. */
+async function shapedNoise(hz: number, tau: number): Promise<Float32Array> {
+  const real = Math.random;
+  Math.random = seeded(11);
+  try {
+    const seconds = 0.8;
+    const ctx = new OfflineAudioContext(1, Math.ceil(RATE * seconds), RATE);
+    const buffer = ctx.createBuffer(1, Math.ceil(RATE * seconds), RATE);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    // The same filter at the same corner the drum uses.
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = hz;
+    filter.Q.value = 0.7;
+    src.connect(filter);
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(1, 0.01);
+    amp.gain.setTargetAtTime(0.0001, 0.012, tau);
+    filter.connect(amp);
+    amp.connect(ctx.destination);
+    src.start(0);
+    return (await ctx.startRendering() as never as AudioBuffer).getChannelData(0) as Float32Array;
+  } finally {
+    Math.random = real;
+  }
+}
+
 describe('the drums keep time without taking over', () => {
   it('sits under the comping and under the bass', async () => {
     // What a play-along is for is hearing the changes go round, so the kit
@@ -577,11 +689,13 @@ describe('the drums keep time without taking over', () => {
       .toBeGreaterThan(-24);
     // And what is left of it by then is the wash rather than the ping,
     // which is the difference between a cymbal and a woodblock: the stick
-    // on the metal dies inside a beat, the metal itself goes on.
-    const top = highpassed(ride, 8000);
-    const share = (from: number, to: number) => rms(top, from, to) / rms(ride, from, to);
-    expect(share(0.5, 0.55) / share(0.05, 0.1), 'what is left is the top of it')
-      .toBeGreaterThan(1.4);
+    // on the metal dies inside a beat, the metal itself goes on. Measured
+    // in the ping's own band, because that is where the design makes the
+    // claim — raise the ping's decay to the wash's and this is what moves.
+    const share = (from: number, to: number) =>
+      rms(banded(ride, 2000, 2900), from, to) / rms(ride, from, to);
+    const fall = share(0.03, 0.06) / share(0.5, 0.55);
+    expect(fall, `the ping goes and the wash stays: ${fall.toFixed(2)}x`).toBeGreaterThan(1.25);
     // A hi-hat gone well inside a beat at any tempo this app will play.
     expect(decibels(rms(hat, 0.15, 0.2), start(hat)), 'the hat is gone')
       .toBeLessThan(-24);
@@ -600,10 +714,44 @@ describe('the drums keep time without taking over', () => {
     }
   }, 60000);
 
+  /**
+   * The test the first version of this kit did not have, and the one that
+   * would have caught it being wrong.
+   *
+   * Every drum test above measures how loud a cymbal is and how long it
+   * rings. None of them asks what it sounds like, and that is exactly where
+   * the first kit failed: six square oscillators at these ratios are loud
+   * enough, decay correctly, and sound like a biscuit tin, because a cymbal
+   * is hundreds of modes packed so close the ear hears metal, and six tones
+   * is a comb.
+   *
+   * Spectral flatness is the standard measure of the difference — the
+   * geometric mean of the power spectrum over its arithmetic mean, 1 for
+   * white noise and towards 0 for a few pure tones. The old hat measured
+   * 0.004 and the old ride 0.0000.
+   *
+   * The control is noise through the same filter and the same envelope,
+   * rather than bare noise: a steep slope crossing the measured band drags
+   * flatness down on its own, and that is the filter showing up rather than
+   * a tone. Matched, what is left is the only question worth asking.
+   */
+  it('sounds like metal and not like a tin can', async () => {
+    for (const { midi, name, hz, tau } of [
+      { midi: DRUM.hat, name: 'hi-hat', hz: HAT_HZ, tau: HAT_TAU },
+      { midi: DRUM.ride, name: 'ride', hz: RIDE_WASH_HZ, tau: RIDE_WASH_TAU },
+    ]) {
+      const drum = flatness(spectrum(await oneHit(midi)), 1000, 10000);
+      const noise = flatness(spectrum(await shapedNoise(hz, tau)), 1000, 10000);
+      expect(drum / noise, `${name}: flatness ${drum.toFixed(3)} against noise's ${noise.toFixed(3)}`)
+        .toBeGreaterThan(0.7);
+    }
+  }, 60000);
+
   it('is made of metal, which is to say of nothing in tune', () => {
-    // A cymbal has no pitch because its partials are not multiples of
-    // anything. Six oscillators in whole-number ratios would be a chord;
-    // what makes this a cymbal is that no two of them nearly agree.
+    // The ride's ping is a cluster of modes, and a cymbal has no pitch
+    // because its modes are not multiples of anything. Six partials in
+    // whole-number ratios would be a chord; what makes this metal is that
+    // no two of them nearly agree.
     for (let i = 0; i < METAL_RATIOS.length; i++) {
       for (let j = i + 1; j < METAL_RATIOS.length; j++) {
         const ratio = METAL_RATIOS[j] / METAL_RATIOS[i];

@@ -601,35 +601,40 @@ export const DRUM = { ride: 51, hat: 44 } as const;
  * guessing, and a hit cut off halfway is a scheduling bug rather than a
  * matter of taste.
  */
-const DRUM_RING: Record<number, number> = { [DRUM.ride]: 1.3, [DRUM.hat]: 0.2 };
+const DRUM_RING: Record<number, number> = { [DRUM.ride]: 1.5, [DRUM.hat]: 0.2 };
 
 export const drumSeconds = (midi: number): number => DRUM_RING[midi] ?? 0.3;
 
 /**
- * The six frequencies a cymbal is built from.
+ * The six ratios a cymbal's modes sit at.
  *
  * A cymbal has no pitch because its partials are not whole multiples of
  * anything: it is a thin disc of metal and its modes land where the disc's
- * geometry puts them, not on a harmonic series. Six square waves at ratios
- * that share no common factor give the same effect — the ratios are the
- * TR-808's, which is where every synthesised cymbal since has started.
+ * geometry puts them, not on a harmonic series. These are the TR-808's
+ * ratios, which is where every synthesised cymbal since has started.
  *
- * Square rather than sine because each one then brings its own odd
- * harmonics, and six inharmonic series overlapping is what fills the band a
- * cymbal occupies. Six sines would leave gaps you can hear as pitches.
+ * They are a colour here and not the sound. The first version of this kit
+ * built the whole cymbal out of six square oscillators at these ratios, as
+ * the 808 does, and it was wrong in a way nothing was measuring: a cymbal
+ * is dense — hundreds of modes packed so close together that the ear gives
+ * up and hears metal — and six tones is not dense, it is a comb. Measured,
+ * its spectral flatness was 0.004 against the 0.4 of the noise a real
+ * cymbal approximates, and the squares' low harmonics piled up at 500 to
+ * 700 Hz, two octaves under where any part of a ride lives. It sounded like
+ * a tin can, because a tin can is also a few strong modes.
+ *
+ * So the body is noise now, and these ride on top of it as the ping.
  */
 export const METAL_RATIOS = [1, 1.2312, 1.342, 1.6532, 1.9523, 2.1532];
 
 /**
- * What those ratios are multiplied by.
+ * Where the ride's modal cluster sits.
  *
- * Low enough that the odd harmonics of the lowest oscillator reach up
- * through the whole cymbal band rather than starting above it, and high
- * enough that none of the six is heard as a note in its own right. The
- * filters above decide what is actually let through; this decides what
- * there is to let through.
+ * A ride does have a pitch — it is the one cymbal you can tune a band to —
+ * and this is it. High enough that the cluster is the ping of a stick on a
+ * bell rather than a hum under the kit.
  */
-const METAL_BASE_HZ = 320;
+const RIDE_MODE_HZ = 1430;
 
 /**
  * Peak amplitude of each voice before velocity, and where the kit sits.
@@ -642,30 +647,78 @@ const METAL_BASE_HZ = 320;
  * bass, which is a trio rather than a drum solo. The hat is further down
  * than the ride because closing a hi-hat on 2 and 4 is a chick, not a hit.
  */
-const RIDE_LEVEL = 0.63;
-const HAT_LEVEL = 0.34;
+const RIDE_LEVEL = 0.082;
+const HAT_LEVEL = 0.053;
 
 /**
- * Where the ride's two halves sit.
+ * Where the ride's three parts sit.
  *
- * A ride is two sounds at once and they decay at different rates, which is
- * most of what makes it a ride rather than a crash. The ping is the stick
- * on the metal — a band around 3 kHz that dies within a sixth of a second,
- * and the part that states the beat. The wash is everything above 7 kHz,
- * which rings on under the next few beats and is what a listener hears as
- * the cymbal rather than as a click.
+ * A ride is several sounds at once decaying at different rates, and that is
+ * most of what makes it a ride rather than a crash. The stick is a dozen
+ * milliseconds of noise, and the only part of the sound a small speaker
+ * gets in full. The ping is the modal cluster above — the part that states
+ * the beat, gone within a sixth of a second. The wash is broadband noise
+ * from 3.5 kHz up, ringing on under the next few beats, and it is what a
+ * listener actually hears as the cymbal.
+ *
+ * The ping is well under the wash on purpose. Pitch is a colour on a ride,
+ * not its substance: the other way round is the tin can again.
  */
-const RIDE_PING_HZ = 3000;
+const RIDE_PING_HZ = 2400;
 const RIDE_PING_TAU = 0.16;
-const RIDE_WASH_HZ = 7000;
-const RIDE_WASH_TAU = 0.42;
+const RIDE_PING_MIX = 1.4;
+export const RIDE_WASH_HZ = 3500;
+export const RIDE_WASH_TAU = 0.32;
 
-/** The hi-hat: the same metal, higher and far shorter. */
-const HAT_HZ = 8500;
-const HAT_TAU = 0.025;
+/**
+ * The hi-hat: the same metal, higher and far shorter, and noise alone.
+ *
+ * No modal cluster at all. A closed hi-hat is two cymbals clamped against
+ * each other, which is about as close to a pure hiss as percussion gets,
+ * and the pitch anyone thinks they hear in one is the shape of the band
+ * rather than a mode.
+ *
+ * 6 kHz rather than the 8.5 the first version used. That high, a hat on a
+ * phone is all tizz and no chick: the little driver is at the top of its
+ * range, and what comes out is the part of the sound that carries no
+ * information about where the beat is.
+ */
+export const HAT_HZ = 6000;
+export const HAT_TAU = 0.028;
 
-/** The six oscillators a cymbal voice is made of, already summed. */
-function metalSource(ctx: AudioContext, t: number): {
+/**
+ * A second of noise, made once per audio context and shared.
+ *
+ * Every cymbal stroke reads from the same buffer, which is the usual trick
+ * and sounds like nothing at all: a stroke takes a fraction of a second of
+ * it, each one lands at a different offset against a different envelope,
+ * and no two are alike enough to hear as a repeat. Making a fresh one per
+ * stroke would be a quarter of a million random numbers a bar.
+ */
+const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+function sharedNoise(ctx: AudioContext): AudioBuffer {
+  const held = noiseBuffers.get(ctx);
+  if (held) return held;
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  noiseBuffers.set(ctx, buffer);
+  return buffer;
+}
+
+/** A cymbal's body: shared noise, started at a different place each time. */
+function metalNoise(ctx: AudioContext, t: number, seconds: number): AudioBufferSourceNode {
+  const src = ctx.createBufferSource();
+  src.buffer = sharedNoise(ctx);
+  src.loop = true;
+  src.start(t, Math.random() * 0.5);
+  src.stop(t + seconds);
+  return src;
+}
+
+/** The modal cluster, as sines. Squares here are what put a ride at 600 Hz. */
+function metalModes(ctx: AudioContext, baseHz: number, t: number): {
   out: GainNode;
   sources: OscillatorNode[];
 } {
@@ -673,8 +726,8 @@ function metalSource(ctx: AudioContext, t: number): {
   out.gain.value = 1 / METAL_RATIOS.length;
   const sources = METAL_RATIOS.map((ratio) => {
     const osc = ctx.createOscillator();
-    osc.type = 'square';
-    osc.frequency.value = METAL_BASE_HZ * ratio;
+    osc.type = 'sine';
+    osc.frequency.value = baseHz * ratio;
     osc.connect(out);
     osc.start(t);
     return osc;
@@ -682,7 +735,14 @@ function metalSource(ctx: AudioContext, t: number): {
   return { out, sources };
 }
 
-/** One band of the cymbal, with its own decay. */
+/**
+ * One band of the cymbal, with its own decay.
+ *
+ * A single biquad, leaning over at 12 dB an octave. A second stage was in
+ * here for a while on the theory that a steeper skirt would keep low-mid
+ * noise from humming under the hat; measured, it bought 0.4 dB on the hat
+ * and 2.2 on the ride, which is not worth a filter.
+ */
 function metalBand(
   ctx: AudioContext,
   from: AudioNode,
@@ -719,13 +779,13 @@ const drums: Instrument = {
     const vel = clamp(note.velocity, 0.08, 1);
     const out = output(ctx, dest, note.pan ?? 0);
     const trim = vel * (note.gain ?? 1);
-    const { out: metal, sources: oscillators } = metalSource(ctx, t);
-    const sources: Array<OscillatorNode | AudioBufferSourceNode> = [...oscillators];
+    const body = metalNoise(ctx, t, drumSeconds(note.midi) + 0.1);
+    const sources: Array<OscillatorNode | AudioBufferSourceNode> = [body];
     const envelopes: AudioParam[] = [];
 
     if (note.midi === DRUM.hat) {
-      envelopes.push(metalBand(ctx, metal, out, t, {
-        type: 'highpass', hz: HAT_HZ, q: 0.9, peak: HAT_LEVEL * trim, tau: HAT_TAU,
+      envelopes.push(metalBand(ctx, body, out, t, {
+        type: 'highpass', hz: HAT_HZ, q: 0.7, peak: HAT_LEVEL * trim, tau: HAT_TAU,
       }).gain);
     } else {
       // The stick before the metal: a few milliseconds of noise is what
@@ -733,13 +793,15 @@ const drums: Instrument = {
       // on, and it is the only part of the sound a small speaker gets in
       // full.
       sources.push(noiseBurst(ctx, out, t, 0.012, 5200, 0.05 * trim));
-      envelopes.push(metalBand(ctx, metal, out, t, {
-        type: 'bandpass', hz: RIDE_PING_HZ, q: 1.2, peak: RIDE_LEVEL * trim,
-        tau: RIDE_PING_TAU,
-      }).gain);
-      envelopes.push(metalBand(ctx, metal, out, t, {
-        type: 'highpass', hz: RIDE_WASH_HZ, q: 0.8, peak: RIDE_LEVEL * 0.55 * trim,
+      envelopes.push(metalBand(ctx, body, out, t, {
+        type: 'highpass', hz: RIDE_WASH_HZ, q: 0.7, peak: RIDE_LEVEL * trim,
         tau: RIDE_WASH_TAU,
+      }).gain);
+      const { out: modes, sources: oscillators } = metalModes(ctx, RIDE_MODE_HZ, t);
+      sources.push(...oscillators);
+      envelopes.push(metalBand(ctx, modes, out, t, {
+        type: 'bandpass', hz: RIDE_PING_HZ, q: 1.2,
+        peak: RIDE_LEVEL * RIDE_PING_MIX * trim, tau: RIDE_PING_TAU,
       }).gain);
     }
 

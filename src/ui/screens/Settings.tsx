@@ -129,6 +129,13 @@ export function Settings({ onBack }: { onBack: () => void }) {
           onChange={(v) => updateSettings({ swing: v / 100 })}
           format={(v) => (v === 0 ? 'Straight' : `${v}%`)}
         />
+
+        <SwitchRow
+          label="Small speaker"
+          hint="Keeps the bass line audible through a phone or laptop speaker, which cannot reproduce the notes it plays. Leave it off on headphones: the bass sounds better without it."
+          on={settings.smallSpeaker}
+          onChange={(v) => updateSettings({ smallSpeaker: v })}
+        />
       </section>
 
       <section className="card stack">

@@ -58,6 +58,32 @@ function trim(profile: Profile): Profile {
   };
 }
 
+/**
+ * Switches on what the library gained after a profile saved its choices.
+ *
+ * A saved list is the learner's choice, so nothing is ever added to it —
+ * which means anything added to the library afterwards is missing from it,
+ * switched off by nothing more than the learner having been here first, and
+ * switched off for good. Each migration below names what its version added
+ * and hands it over once.
+ *
+ * The ids are written out rather than read from the library, because a
+ * migration is a fact about a moment: reading the library would quietly
+ * widen this one every time something is added, and whoever saved their
+ * choices in between would never be told about it.
+ *
+ * A list that was never saved needs nothing: the default is everything.
+ */
+function switchOnNew(
+  settings: Record<string, unknown>,
+  key: 'colours' | 'progressions' | 'exerciseTypes',
+  added: readonly string[],
+): void {
+  const chosen = settings[key];
+  if (!Array.isArray(chosen) || !chosen.length) return;
+  settings[key] = [...chosen, ...added.filter((id) => !chosen.includes(id))];
+}
+
 function migrate(raw: Partial<Profile>): Profile {
   const base = emptyProfile();
   const profile: Profile = {
@@ -89,18 +115,19 @@ function migrate(raw: Partial<Profile>): Profile {
     retireExtendedChords(profile);
   }
 
-  // Version 4 added the two colours that move a chord's own fifth. A
-  // profile that has saved its colour list once never sees a colour added
-  // after it, so they are switched on for anyone who was already here —
-  // the same as for anyone arriving today.
-  if ((raw.version ?? 1) < 4) {
-    const colours = (profile.settings as Partial<PracticeSettings>).colours;
-    if (Array.isArray(colours) && colours.length) {
-      (profile.settings as Partial<PracticeSettings>).colours = [
-        ...colours,
-        ...['#5', 'b5'].filter((id) => !colours.includes(id)),
-      ];
-    }
+  // Version 4 added the two colours that move a chord's own fifth, and
+  // version 5 the blues, funk and soul progressions, and the two exercises
+  // underneath playing by ear. Each list is switched on for anyone who was
+  // already here — the same as for anyone arriving today.
+  const lists = profile.settings as Record<string, unknown>;
+  if ((raw.version ?? 1) < 4) switchOnNew(lists, 'colours', ['#5', 'b5']);
+  if ((raw.version ?? 1) < 5) {
+    switchOnNew(lists, 'progressions', [
+      'vi-ii-V-I', 'doo-wop', 'sus-resolution', 'blues-12-bar', 'blues-quick-change',
+      'minor-blues-full', 'blues-8-bar', 'dorian-vamp', 'mixolydian-vamp', 'funk-vamp',
+      'phrygian-vamp', 'cantaloupe',
+    ]);
+    switchOnNew(lists, 'exerciseTypes', ['degree', 'bass-degree']);
   }
 
   // Drop malformed skill records rather than letting them poison selection.

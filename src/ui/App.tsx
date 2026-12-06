@@ -7,11 +7,12 @@ import { Results } from './screens/Results';
 import { Progress } from './screens/Progress';
 import { Reference } from './screens/Reference';
 import { Settings } from './screens/Settings';
+import { JamScreen } from './screens/Jam';
 import type { SessionSummary } from '../session/engine';
 import { todayKey } from '../session/daily';
 
 export function App() {
-  const [screen, navigate] = useRoute();
+  const [screen, navigate, guardExit] = useRoute();
   const { unlockAudio } = useApp();
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   // Bumping this remounts the session screen, which is what starts a new one.
@@ -48,6 +49,7 @@ export function App() {
         daily={daily}
         onFinish={finish}
         onExit={() => navigate('home', true)}
+        guardExit={guardExit}
       />
     );
   }
@@ -84,6 +86,7 @@ export function App() {
       )}
       {screen === 'reference' && <Reference onBack={() => navigate('home')} />}
       {screen === 'settings' && <Settings onBack={() => navigate('home')} />}
+      {screen === 'jam' && <JamScreen onBack={() => navigate('home')} />}
     </div>
   );
 }

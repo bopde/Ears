@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useApp } from '../state';
+import { useApp, type ExitGuard } from '../state';
 import { SessionEngine, type SessionSummary } from '../../session/engine';
 import { buildDailyQuestions, dailyNumber, dailySettings } from '../../session/daily';
 import { AnswerGrid } from '../components/AnswerGrid';
-import { Button, TopBar, clsx } from '../components/ui';
+import { Button, Confirm, TopBar, clsx } from '../components/ui';
 import {
   CheckIcon, ChevronIcon, CrossIcon, HintIcon, NextIcon, ReplayIcon,
 } from '../components/Icons';
 import { formatClock } from '../../lib/util';
 import { RevealRows, Sounded } from '../components/AnalysisRows';
+import { HeardIn } from '../components/HeardIn';
 
 export function SessionScreen({
   daily,
   onFinish,
   onExit,
+  guardExit,
 }: {
   /** Day key when this run is the Daily, otherwise null. */
   daily: string | null;
   onFinish: (summary: SessionSummary) => void;
   onExit: () => void;
+  /** Lets this screen stop the browser navigating away from a live session. */
+  guardExit?: (guard: ExitGuard | null) => void;
 }) {
   const { settings, profile, performer, setProfile, audioReady, unlockAudio } = useApp();
   const engineRef = useRef<SessionEngine | null>(null);
@@ -117,10 +121,45 @@ export function SessionScreen({
     }
   }, [engine, onExit, state.asked]);
 
+  // Leaving by any route other than End drops the session. Each answer has
+  // already taught the adaptive model what it teaches it, but the session
+  // record, the streak and the Daily's score are written by finish() and by
+  // nothing else — as is the scorecard the learner came for. One answered
+  // question is enough to have something to lose; once the engine has
+  // finished there is a record and the screen is on its way to the results.
+  const atRisk = state.asked > 0 && state.phase !== 'finished';
+  const [leaving, setLeaving] = useState(false);
+
+  // The browser's own back gesture — a swipe in from the edge of the screen,
+  // easy to do by accident on a phone — reaches this screen as a change of
+  // address. The router asks first, and putting the address back leaves the
+  // session running untouched behind the question.
+  useEffect(() => {
+    if (!guardExit) return;
+    if (!atRisk) {
+      guardExit(null);
+      return;
+    }
+    guardExit(() => {
+      setLeaving(true);
+      return true;
+    });
+    return () => guardExit(null);
+  }, [guardExit, atRisk]);
+
+  // Reloading or closing the tab is the same loss, and only the browser can
+  // ask about it.
+  useEffect(() => {
+    if (!atRisk) return;
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [atRisk]);
+
   // Desktop shortcuts: digits answer, R replays, H hints, Enter moves on.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || leaving) return;
       const key = e.key.toLowerCase();
       if (key === 'r') {
         engine.replay();
@@ -157,7 +196,7 @@ export function SessionScreen({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [engine, state.phase, state.question, state.answers, answersShown]);
+  }, [engine, state.phase, state.question, state.answers, answersShown, leaving]);
 
   if (state.error) {
     return (
@@ -253,6 +292,19 @@ export function SessionScreen({
                   </Button>
                 )}
               </div>
+              {/* What to listen for, free and on screen. A hint costs a mark
+                  and tells you about this question; these cost nothing and
+                  tell you about the skill — which is what someone stuck on
+                  finding a key centre is short of. Folded away so they are
+                  there to be read and not in the way once they have been. */}
+              {question.tips && question.tips.length > 0 && (
+                <details className="tips">
+                  <summary>What to listen for</summary>
+                  <ul>
+                    {question.tips.map((tip) => <li key={tip}>{tip}</li>)}
+                  </ul>
+                </details>
+              )}
             </div>
 
             <div className="answers">
@@ -342,6 +394,12 @@ export function SessionScreen({
                   {question.reveal.notes && (
                     <div className="feedback__notes">{question.reveal.notes}</div>
                   )}
+                  {/* One tune, not the list: a reveal is read in the few
+                      seconds before the next question, and the cheat sheet
+                      is where someone browsing goes. */}
+                  {question.reveal.heardIn && (
+                    <HeardIn refs={question.reveal.heardIn} limit={1} />
+                  )}
                 </div>
                 <div className="transport">
                   <Button onClick={() => engine.playReveal()}>
@@ -356,6 +414,15 @@ export function SessionScreen({
                   {question.playPlain && (
                     <Button onClick={() => engine.playPlain()}>Hear the basic chord</Button>
                   )}
+                  {/* The answer you gave, held under the music, and then the
+                      one that was right. Offered after a miss and not after a
+                      hit: with the two the same there is nothing to compare,
+                      and the reveal already plays it. */}
+                  {question.playChoice && state.outcome && !state.outcome.correct && (
+                    <Button onClick={() => engine.playChoice()}>
+                      {question.playChoice.label}
+                    </Button>
+                  )}
                   <Button variant="primary" onClick={() => engine.next()}>
                     Next
                     <NextIcon size={18} />
@@ -366,6 +433,31 @@ export function SessionScreen({
           </>
         )}
       </div>
+
+      {leaving && (
+        <Confirm
+          title="Leave this practice?"
+          body={
+            <>
+              You have answered{' '}
+              {state.asked === 1 ? 'one question' : `${state.asked} questions`}.
+              Leave now and the session is dropped: no scorecard, nothing added
+              to your history and no credit towards your streak
+              {state.daily && ', and today’s Daily goes unscored'}. Tap{' '}
+              <strong>End</strong> instead, whenever you want to stop, and it
+              is all kept.
+            </>
+          }
+          cancelLabel="Keep practising"
+          confirmLabel="Leave and lose them"
+          onCancel={() => setLeaving(false)}
+          onConfirm={() => {
+            setLeaving(false);
+            engine.dispose();
+            onExit();
+          }}
+        />
+      )}
     </div>
   );
 }

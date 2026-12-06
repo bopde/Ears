@@ -7,6 +7,7 @@ import { INVERSIONS, inversionConcept } from './inversions';
 import { PITCH_CLASSES, pcNameDual, type PitchClass } from './pitch';
 import { VOICING_STYLES, type VoicingStyle } from './voicing';
 import { COLOUR_IDS, COLOUR_NAMES, COLOUR_TIER } from './degrees';
+import { DEGREE_NAMES, DEGREE_SEMITONES, DEGREE_TIER } from './scales';
 
 /**
  * The one place a voicing is named, kept here so the music layer does not
@@ -68,6 +69,46 @@ export function keyConcept(pc: PitchClass): Concept {
 export const keyConceptId = (pc: PitchClass) => conceptId('key', String(pc));
 
 /**
+ * The same twelve notes, tracked again for the on-ramp.
+ *
+ * A learner on rung one is answering "is this home?", which is a different
+ * question from "which note is home?" and is got right long before it. One
+ * concept for both would have the first right answer in C promote them
+ * straight to the last rung.
+ */
+export function homeConcept(pc: PitchClass): Concept {
+  return {
+    id: conceptId('home', String(pc)),
+    kind: 'home',
+    name: `Finding home in ${pcNameDual(pc)}`,
+    short: pcNameDual(pc),
+    tier: KEY_TIER[pc] ?? 3,
+    tags: ['tonal-centre', 'on-ramp'],
+  };
+}
+
+export const homeConceptId = (pc: PitchClass) => conceptId('home', String(pc));
+
+/**
+ * One note heard against a key centre, by its degree.
+ *
+ * The skill under finding the key, following a bass line and picking a tune
+ * out by ear, and the one the key-centre exercise assumes you already have.
+ */
+export function degreeConcept(semitones: number): Concept {
+  return {
+    id: conceptId('degree', String(semitones)),
+    kind: 'degree',
+    name: `The ${DEGREE_NAMES[semitones]} of the key`,
+    short: DEGREE_NAMES[semitones],
+    tier: DEGREE_TIER[semitones] ?? 3,
+    tags: ['scale-degree', 'tonal-centre'],
+  };
+}
+
+export const degreeConceptId = (semitones: number) => conceptId('degree', String(semitones));
+
+/**
  * Voicing shapes are concepts in their own right only for the exercise that
  * asks about them by name. Everywhere else a voicing is a modifier on a chord
  * or a progression, recorded inside that concept's own record rather than as
@@ -121,6 +162,8 @@ export function buildCatalog(): ConceptRegistry {
     ...PROGRESSIONS.map(progressionConcept),
     ...INVERSIONS.map(inversionConcept),
     ...PITCH_CLASSES.map(keyConcept),
+    ...PITCH_CLASSES.map(homeConcept),
+    ...DEGREE_SEMITONES.map(degreeConcept),
     ...VOICING_STYLES.map(voicingConcept),
     ...COLOUR_IDS.map(colourConcept),
   ]);

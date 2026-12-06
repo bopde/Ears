@@ -20,6 +20,14 @@ export interface NoteSpec {
    * velocity, they simply add up to more sound.
    */
   gain?: number;
+  /**
+   * Render this note for a speaker that cannot reproduce its fundamental.
+   *
+   * Only the bass reads it; every other voice already lives where a phone
+   * can radiate. See SMALL_SPEAKER_SUSTAIN for what it changes and what it
+   * costs.
+   */
+  smallSpeaker?: boolean;
 }
 
 export interface Instrument {
@@ -411,8 +419,42 @@ export function bassAttackHz(midi: number, velocity: number): number {
   return clamp(midiToFreq(midi) * 9 + velocity * 1200, 900, 3600);
 }
 
+/**
+ * The same three numbers for a learner practising on a phone speaker.
+ *
+ * The closing filter makes the bass a plucked string, and the price is that
+ * it settles between 220 and 500 Hz — under what a phone radiates. So on a
+ * phone everything about which note it is arrives in the first tenth of a
+ * second and the rest of the note is silence. That is a fair trade for a
+ * walking line at 120, where a note lasts half a second; it is a bad one
+ * under a vamp, where a root is held for two seconds and a learner is being
+ * asked to follow where it went.
+ *
+ * These keep the body of the note above a phone's corner instead. Measured
+ * through the phone curve in audibility.test.ts, the sustain gains 17 dB at
+ * the bottom of the register and 4.5 at the top — which also flattens the
+ * register, because the bottom is where the old sustain vanished. Past
+ * these numbers there is under half a decibel left to win.
+ *
+ * What it costs is the plucked string: a filter that barely closes holds its
+ * partials in fixed proportion, which is a sawtooth. The note still decays
+ * in level, so it is still a note rather than a drone, but on headphones it
+ * is plainly the coarser instrument of the two. Hence a setting rather than
+ * a change: the learner who can hear 55 Hz should not be given this.
+ *
+ * Two numbers rather than three: eight times the top of the register is
+ * 1.2 kHz, which is where this wants to be anyway, so there is no ceiling
+ * to set. A constant that never binds is a number to keep up to date for
+ * nothing; the range it actually reaches is held in audibility.test.ts.
+ */
+export const SMALL_SPEAKER_SUSTAIN = { ratio: 8, floorHz: 900 } as const;
+
 /** Where it has settled a few hundred milliseconds later, in Hz. */
-export function bassSustainHz(midi: number): number {
+export function bassSustainHz(midi: number, smallSpeaker = false): number {
+  if (smallSpeaker) {
+    const { ratio, floorHz } = SMALL_SPEAKER_SUSTAIN;
+    return Math.max(midiToFreq(midi) * ratio, floorHz);
+  }
   return clamp(midiToFreq(midi) * BASS_SUSTAIN_RATIO, BASS_FLOOR_HZ, BASS_CEILING_HZ);
 }
 
@@ -432,9 +474,12 @@ export function bassPartials(
   midi: number,
   phase: 'attack' | 'sustain' = 'attack',
   velocity = 0.7,
+  smallSpeaker = false,
 ): Array<{ hz: number; amplitude: number }> {
   const f = midiToFreq(midi);
-  const cutoff = phase === 'attack' ? bassAttackHz(midi, velocity) : bassSustainHz(midi);
+  const cutoff = phase === 'attack'
+    ? bassAttackHz(midi, velocity)
+    : bassSustainHz(midi, smallSpeaker);
   const out: Array<{ hz: number; amplitude: number }> = [];
   for (let h = 1; h <= BASS_PARTIALS; h++) {
     const hz = f * h;
@@ -461,7 +506,9 @@ const bass: Instrument = {
     // places the pitch on a speaker that cannot reproduce the fundamental; the
     // sustain is what the note turns into once it has been placed.
     filter.frequency.setValueAtTime(bassAttackHz(note.midi, vel), t);
-    filter.frequency.setTargetAtTime(bassSustainHz(note.midi), t + 0.01, BASS_CLOSE_TAU);
+    filter.frequency.setTargetAtTime(
+      bassSustainHz(note.midi, note.smallSpeaker), t + 0.01, BASS_CLOSE_TAU,
+    );
     filter.connect(out);
 
     const amp = ctx.createGain();
@@ -528,7 +575,179 @@ const pad: Instrument = {
   },
 };
 
-export const INSTRUMENTS: Instrument[] = [rhodes, piano, vibes, bass, pad];
+/**
+ * The kit, as General MIDI numbers it.
+ *
+ * A drum is an Instrument like any other and the note number picks which
+ * one, so anything that can schedule a note can schedule a ride without
+ * learning a new call. The numbers are General MIDI's because they are the
+ * numbers every other piece of software uses, and a kit nobody can address
+ * from a MIDI file is a kit with one user.
+ *
+ * Two voices and no more. A jazz trio's drummer is a ride cymbal keeping
+ * time and a hi-hat closing on 2 and 4; the snare and the kick are
+ * conversation rather than time, and a play-along that invents the
+ * conversation is playing over the player. Nothing here stops a third being
+ * added — it is one more entry and one more branch.
+ */
+export const DRUM = { ride: 51, hat: 44 } as const;
+
+/**
+ * How long each drum rings, in seconds.
+ *
+ * Percussion has no key to let go of: the note is over when the metal stops
+ * moving, and the caller's duration decides when the voice is torn down
+ * rather than when the sound ends. So a caller asks here instead of
+ * guessing, and a hit cut off halfway is a scheduling bug rather than a
+ * matter of taste.
+ */
+const DRUM_RING: Record<number, number> = { [DRUM.ride]: 1.3, [DRUM.hat]: 0.2 };
+
+export const drumSeconds = (midi: number): number => DRUM_RING[midi] ?? 0.3;
+
+/**
+ * The six frequencies a cymbal is built from.
+ *
+ * A cymbal has no pitch because its partials are not whole multiples of
+ * anything: it is a thin disc of metal and its modes land where the disc's
+ * geometry puts them, not on a harmonic series. Six square waves at ratios
+ * that share no common factor give the same effect — the ratios are the
+ * TR-808's, which is where every synthesised cymbal since has started.
+ *
+ * Square rather than sine because each one then brings its own odd
+ * harmonics, and six inharmonic series overlapping is what fills the band a
+ * cymbal occupies. Six sines would leave gaps you can hear as pitches.
+ */
+export const METAL_RATIOS = [1, 1.2312, 1.342, 1.6532, 1.9523, 2.1532];
+
+/**
+ * What those ratios are multiplied by.
+ *
+ * Low enough that the odd harmonics of the lowest oscillator reach up
+ * through the whole cymbal band rather than starting above it, and high
+ * enough that none of the six is heard as a note in its own right. The
+ * filters above decide what is actually let through; this decides what
+ * there is to let through.
+ */
+const METAL_BASE_HZ = 320;
+
+/**
+ * Peak amplitude of each voice before velocity, and where the kit sits.
+ *
+ * These are gains on a band that has already been filtered hard, so the
+ * numbers are large and the output is not: a bar of ride and hats peaks at
+ * about the same place a comped ii–V–I does. What they are actually set by
+ * is the balance, measured K-weighted through the real chain in
+ * mix.test.ts — the kit lands some 8 dB under the comping and 5 under the
+ * bass, which is a trio rather than a drum solo. The hat is further down
+ * than the ride because closing a hi-hat on 2 and 4 is a chick, not a hit.
+ */
+const RIDE_LEVEL = 0.63;
+const HAT_LEVEL = 0.34;
+
+/**
+ * Where the ride's two halves sit.
+ *
+ * A ride is two sounds at once and they decay at different rates, which is
+ * most of what makes it a ride rather than a crash. The ping is the stick
+ * on the metal — a band around 3 kHz that dies within a sixth of a second,
+ * and the part that states the beat. The wash is everything above 7 kHz,
+ * which rings on under the next few beats and is what a listener hears as
+ * the cymbal rather than as a click.
+ */
+const RIDE_PING_HZ = 3000;
+const RIDE_PING_TAU = 0.16;
+const RIDE_WASH_HZ = 7000;
+const RIDE_WASH_TAU = 0.42;
+
+/** The hi-hat: the same metal, higher and far shorter. */
+const HAT_HZ = 8500;
+const HAT_TAU = 0.025;
+
+/** The six oscillators a cymbal voice is made of, already summed. */
+function metalSource(ctx: AudioContext, t: number): {
+  out: GainNode;
+  sources: OscillatorNode[];
+} {
+  const out = ctx.createGain();
+  out.gain.value = 1 / METAL_RATIOS.length;
+  const sources = METAL_RATIOS.map((ratio) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'square';
+    osc.frequency.value = METAL_BASE_HZ * ratio;
+    osc.connect(out);
+    osc.start(t);
+    return osc;
+  });
+  return { out, sources };
+}
+
+/** One band of the cymbal, with its own decay. */
+function metalBand(
+  ctx: AudioContext,
+  from: AudioNode,
+  dest: AudioNode,
+  t: number,
+  spec: { type: BiquadFilterType; hz: number; q: number; peak: number; tau: number },
+): GainNode {
+  const filter = ctx.createBiquadFilter();
+  filter.type = spec.type;
+  filter.frequency.value = spec.hz;
+  filter.Q.value = spec.q;
+  const amp = ctx.createGain();
+  amp.gain.setValueAtTime(spec.peak, t);
+  amp.gain.setTargetAtTime(MIN, t + 0.002, spec.tau);
+  from.connect(filter);
+  filter.connect(amp);
+  amp.connect(dest);
+  return amp;
+}
+
+/**
+ * Ride cymbal and hi-hat, picked by note number.
+ *
+ * Not selectable as a practice voice: nobody wants their intervals played
+ * on a cymbal, and the kit exists so a play-along has time underneath it.
+ */
+const drums: Instrument = {
+  id: 'drums',
+  name: 'Drums',
+  description: 'Ride and hi-hat, for playing along.',
+  selectable: false,
+  play(ctx, dest, note) {
+    const t = note.time;
+    const vel = clamp(note.velocity, 0.08, 1);
+    const out = output(ctx, dest, note.pan ?? 0);
+    const trim = vel * (note.gain ?? 1);
+    const { out: metal, sources: oscillators } = metalSource(ctx, t);
+    const sources: Array<OscillatorNode | AudioBufferSourceNode> = [...oscillators];
+    const envelopes: AudioParam[] = [];
+
+    if (note.midi === DRUM.hat) {
+      envelopes.push(metalBand(ctx, metal, out, t, {
+        type: 'highpass', hz: HAT_HZ, q: 0.9, peak: HAT_LEVEL * trim, tau: HAT_TAU,
+      }).gain);
+    } else {
+      // The stick before the metal: a few milliseconds of noise is what
+      // makes this read as something struck rather than something switched
+      // on, and it is the only part of the sound a small speaker gets in
+      // full.
+      sources.push(noiseBurst(ctx, out, t, 0.012, 5200, 0.05 * trim));
+      envelopes.push(metalBand(ctx, metal, out, t, {
+        type: 'bandpass', hz: RIDE_PING_HZ, q: 1.2, peak: RIDE_LEVEL * trim,
+        tau: RIDE_PING_TAU,
+      }).gain);
+      envelopes.push(metalBand(ctx, metal, out, t, {
+        type: 'highpass', hz: RIDE_WASH_HZ, q: 0.8, peak: RIDE_LEVEL * 0.55 * trim,
+        tau: RIDE_WASH_TAU,
+      }).gain);
+    }
+
+    return finish(ctx, { sources, envelopes, out }, note, 0.02);
+  },
+};
+
+export const INSTRUMENTS: Instrument[] = [rhodes, piano, vibes, bass, pad, drums];
 
 const registry = new Map(INSTRUMENTS.map((i) => [i.id, i]));
 
@@ -547,3 +766,4 @@ export const SELECTABLE_INSTRUMENTS = () => INSTRUMENTS.filter((i) => i.selectab
 export const DEFAULT_INSTRUMENT = 'rhodes';
 export const BASS_INSTRUMENT = 'bass';
 export const PAD_INSTRUMENT = 'pad';
+export const DRUM_INSTRUMENT = 'drums';

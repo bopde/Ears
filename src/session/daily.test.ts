@@ -37,6 +37,12 @@ const fullPrint = (q: Question) =>
 
 const DAY = '2026-10-08';
 
+/** Seven consecutive days, for the checks one day is too small a sample for. */
+const WEEK = [
+  '2026-10-05', '2026-10-06', '2026-10-07', '2026-10-08',
+  '2026-10-09', '2026-10-10', '2026-10-11',
+];
+
 describe('the daily is the same for everyone', () => {
   it('builds identically when built twice', () => {
     const a = buildDailyQuestions(DAY).map(fullPrint);
@@ -77,20 +83,26 @@ describe('the daily is the same for everyone', () => {
   });
 
   it('lets note spelling and voice stay personal without changing the questions', () => {
-    const sharps = buildDailyQuestions(DAY, { ...defaultSettings(), accidental: 'sharp' });
-    const flats = buildDailyQuestions(DAY, {
-      ...defaultSettings(),
-      accidental: 'flat',
-      instrument: 'vibes',
-      tempo: 200,
-      swing: 0,
-    });
-    expect(flats.map(contentPrint), 'same questions').toEqual(sharps.map(contentPrint));
-    // Guard against the test being vacuous: the spelling really does reach the
-    // screen. The notes line is where it shows most reliably, since a heading
-    // only differs when the root happens to be a black key.
     const spelled = (qs: Question[]) => qs.map((q) => q.reveal.notes ?? '').join('|');
-    expect(spelled(flats), 'spelling follows the user').not.toEqual(spelled(sharps));
+    let differed = 0;
+    for (const day of WEEK) {
+      const sharps = buildDailyQuestions(day, { ...defaultSettings(), accidental: 'sharp' });
+      const flats = buildDailyQuestions(day, {
+        ...defaultSettings(),
+        accidental: 'flat',
+        instrument: 'vibes',
+        tempo: 200,
+        swing: 0,
+      });
+      expect(flats.map(contentPrint), `same questions on ${day}`)
+        .toEqual(sharps.map(contentPrint));
+      if (spelled(flats) !== spelled(sharps)) differed += 1;
+    }
+    // Guard against the test being vacuous: the spelling really does reach the
+    // screen. Not on every day — a day can draw ten questions whose notes are
+    // all white keys, and which ten it draws shifts whenever an exercise is
+    // added — but it cannot be absent from a whole week.
+    expect(differed, 'spelling follows the user').toBeGreaterThan(0);
   });
 
   it('gives a different set of questions on a different day', () => {

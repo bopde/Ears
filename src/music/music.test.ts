@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CHORD_GROUP_ORDER, CHORD_QUALITIES, makeChord, nearestQualities } from './chords';
 import { INTERVALS, nearestIntervals } from './intervals';
 import { SCALES, scalePitchClasses } from './scales';
-import { PROGRESSIONS, progressionBeats, realiseProgression } from './progressions';
+import { PROGRESSIONS, onTheChart, progressionBeats, realiseProgression } from './progressions';
 import { arpeggiate, voiceChord, voiceProgression } from './voicing';
 import { generatePhrase, phraseDurationBeats, scaleRun } from './phrase';
 import { REGISTER, VOICING_FLOOR, foldInto, pcAtOrAbove } from './pitch';
@@ -114,6 +114,52 @@ describe('progressions', () => {
         expect(CHORD_QUALITIES.some((q) => q.id === c.quality), `${p.id}: ${c.quality}`).toBe(true);
         expect(c.numeral.length, `${p.id} numeral`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  /**
+   * How long each of these runs in the tune it was taken out of, in bars.
+   *
+   * Written down here rather than derived, because these numbers are facts
+   * about the music and not about this code: a blues chorus is twelve bars
+   * and a rhythm changes A section is eight, and no amount of reading the
+   * chord list will tell you so.
+   *
+   * They matter because the long forms are *asked* in cut time — a question
+   * a learner holds in their head cannot run twenty-four seconds, which is
+   * what the length guard above is for. That is a concession to the question
+   * and it must not leak into what the form is. Anything drawing a chart of
+   * a blues, or playing one to be played over, has to get twelve bars.
+   */
+  const FORM_BARS: Readonly<Record<string, number>> = {
+    'blues-opening': 4,
+    'blues-turnaround': 6,
+    'blues-12-bar': 12,
+    'blues-quick-change': 12,
+    'minor-blues-full': 12,
+    'blues-8-bar': 8,
+    'rhythm-changes-a': 8,
+  };
+
+  it('lays a form out as the bars it runs to in the tune', () => {
+    const bars = (p: (typeof PROGRESSIONS)[number]) =>
+      onTheChart(p, realiseProgression(p, 0)).reduce((n, c) => n + c.beats, 0) / 4;
+
+    for (const [id, claimed] of Object.entries(FORM_BARS)) {
+      const def = PROGRESSIONS.find((p) => p.id === id);
+      expect(def, `${id} is still in the library`).toBeDefined();
+      expect(bars(def!), `${def!.name} is ${claimed} bars`).toBe(claimed);
+    }
+    // Every whole chorus is in the table: a form that claims to be a whole
+    // tune is exactly the kind whose length someone will play along to.
+    for (const p of PROGRESSIONS.filter((x) => x.tags.includes('whole-form'))) {
+      expect(FORM_BARS[p.id], `${p.id} has a bar count written down`).toBeDefined();
+    }
+    // And nothing else is touched: a form with no chart length of its own
+    // plays on a chart exactly as it plays in a question.
+    for (const p of PROGRESSIONS.filter((x) => x.chartBeats === undefined)) {
+      expect(onTheChart(p, realiseProgression(p, 0)).map((c) => c.beats), p.id)
+        .toEqual(realiseProgression(p, 0).map((c) => c.beats));
     }
   });
 

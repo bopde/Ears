@@ -214,3 +214,79 @@ export function scaleNoteNames(
   }
   return pcs.map((pc) => pcName(pc, pref));
 }
+
+/**
+ * A note heard against a key centre, named by its distance from home.
+ *
+ * Not the same list as a chord's degrees. A chord's ♯11 and a key's ♭5 are
+ * the same pitch and different facts: one says what was added to a chord, the
+ * other says where a note sits in the key it was heard in. Twelve names, one
+ * per semitone, because a learner following a bass line meets all twelve and
+ * has to say which it was.
+ *
+ * The tritone takes both spellings: against a major key it is most often a
+ * ♯4 climbing and a ♭5 falling, and a single name would have to be wrong
+ * half the time.
+ */
+export const DEGREE_NAMES: readonly string[] = [
+  '1', '♭2', '2', '♭3', '3', '4', '♯4/♭5', '5', '♭6', '6', '♭7', '7',
+];
+
+/** The same twelve, as the numbers they sit at above the tonic. */
+export const DEGREE_SEMITONES: readonly number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+
+/**
+ * How many letters above the tonic each degree is written.
+ *
+ * A 3rd is written on the third letter whether it is major or minor, which
+ * is what makes the third of A major a C♯ and not a D♭. The tritone is the
+ * one with no answer: it is a ♯4 on one letter and a ♭5 on the next, which
+ * is why its name carries both and why it is left out here.
+ */
+const DEGREE_LETTER_STEPS: readonly (number | null)[] =
+  [0, 1, 1, 2, 2, 3, null, 4, 5, 5, 6, 6];
+
+/**
+ * A degree of a key, named as a note.
+ *
+ * The same rule `scaleNoteNames` follows, for the same reason: a learner
+ * told that the 3rd of A major is a D♭ has been taught something they will
+ * have to unlearn. Someone who has asked for sharps or for flats gets what
+ * they asked for — that preference is theirs to make and is wanted on the
+ * answer buttons — and the spelling is worked out only where they have
+ * expressed none.
+ */
+export function degreeNoteName(
+  tonic: PitchClass,
+  semitones: number,
+  pref: Accidental = 'both',
+): string {
+  const pc = mod(tonic + semitones, 12) as PitchClass;
+  if (pref !== 'both') return pcName(pc, pref);
+  const step = DEGREE_LETTER_STEPS[mod(semitones, 12)];
+  const letter = letterIndexOf(keyName(tonic, 'major'));
+  if (step === null || letter < 0) return pcName(pc, pref);
+  // Null where the letter would need a double accidental, or one of the four
+  // spellings this app will not write. The plain name is better than a C♭.
+  return spellOnLetter(pc, letter + step) ?? pcName(pc, pref);
+}
+
+/**
+ * How hard each one is to hear.
+ *
+ * The tonic and the fifth are the two the ear already has — a cadence hands
+ * them to you. The rest of the major scale is next, then the notes that are
+ * in the key only if the key is minor, then the three that are in neither
+ * and have to be heard as leaning on a neighbour.
+ */
+export const DEGREE_TIER: Readonly<Record<number, number>> = {
+  0: 1, 7: 1,
+  4: 2, 2: 2, 11: 2,
+  5: 3, 9: 3,
+  3: 3, 10: 3, 8: 4,
+  1: 5, 6: 5,
+};
+
+/** Whether this degree is in the plain major scale. */
+export const IN_MAJOR = (semitones: number): boolean =>
+  [0, 2, 4, 5, 7, 9, 11].includes(semitones);

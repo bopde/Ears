@@ -1407,6 +1407,124 @@ details.disclosure > div { padding-bottom: 1rem; }
   border: 0;
 }
 
+/* ── Heard in ────────────────────────────────────────────────────────────── */
+
+.heardin {
+  margin: 0.45rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--fg-faint);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.45rem;
+}
+
+.heardin__label {
+  font-size: 0.65rem;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.heardin__sep { opacity: 0.6; }
+
+.heardin__link {
+  color: var(--fg-dim);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 2px;
+}
+
+.heardin__link:active { color: var(--accent); }
+.heardin__ref { white-space: normal; }
+.heardin__where { color: var(--fg-faint); }
+.heardin__plain { color: var(--fg-dim); }
+
+.refprog .heardin { padding: 0 0.9rem 0.7rem; margin-top: 0.1rem; }
+
+/* ── Listening tips ──────────────────────────────────────────────────────── */
+
+.tips {
+  margin-top: 0.7rem;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 0.6rem;
+}
+
+.tips > summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--fg-dim);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.6rem;
+}
+
+.tips > summary::-webkit-details-marker { display: none; }
+
+.tips > summary::before {
+  content: '';
+  width: 0.4rem;
+  height: 0.4rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.16s ease;
+  flex: none;
+}
+
+.tips[open] > summary::before { transform: rotate(45deg); }
+
+.tips ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--fg-dim);
+}
+
+/* ── Confirm dialog ──────────────────────────────────────────────────────── */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: end center;
+  padding: 1rem;
+  padding-bottom: calc(var(--safe-bottom) + 1rem);
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+  animation: fade 0.14s ease;
+}
+
+.dialog {
+  width: 100%;
+  max-width: 26rem;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 1.1rem;
+  box-shadow: var(--shadow);
+  animation: rise 0.18s ease;
+}
+
+.dialog__title { font-size: 1.05rem; font-weight: 650; }
+.dialog__body { margin-top: 0.4rem; color: var(--fg-dim); font-size: 0.92rem; line-height: 1.45; }
+.dialog__actions { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1.1rem; }
+
+@keyframes fade { from { opacity: 0; } }
+
+@media (min-width: 40rem) {
+  .scrim { place-items: center; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -1595,4 +1713,70 @@ details.disclosure > div { padding-bottom: 1rem; }
   border-bottom: none;
   border-top-left-radius: 3px;
   border-top-right-radius: 3px;
+}
+
+/* ── The play-along chart ─────────────────────────────────────────────────
+   A chord grid, four to a row, with the one sounding now lit. Four because
+   a bar's worth of chords in a row is what a chart looks like, and because
+   it is as many chord symbols as fit across a phone without shrinking them
+   to the point where ♭ and ♯ stop being different shapes. */
+.chart {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+}
+
+.chart__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 3.1rem;
+  padding: 0.35rem 0.2rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.5rem;
+  background: var(--bg-elev);
+  /* No transition on the highlight: it marks a beat, and a beat that fades
+     in over 200ms is a beat landing somewhere other than where it landed. */
+}
+
+.chart__cell--on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.chart__symbol {
+  font-size: 0.95rem;
+  font-weight: 580;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.chart__cell--on .chart__symbol {
+  color: var(--accent);
+}
+
+.chart__roman {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  color: var(--fg-faint);
+}
+
+.jamstate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.6rem;
+  text-align: center;
+}
+
+/* The count-in, big enough to read from behind an instrument. */
+.jamstate__count {
+  font-family: var(--mono);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
 }

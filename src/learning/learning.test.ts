@@ -272,6 +272,35 @@ describe('profile migration', () => {
     expect(migrated.settings.colours).not.toContain('11');
   });
 
+  it('switches on the progressions and exercises added after it was written', () => {
+    // The same bug as the colours, found again: a learner who saved a
+    // progression list before the blues forms existed would have been shut
+    // out of every one of them, and out of the two exercises underneath
+    // playing by ear, by having been here first.
+    const saved = v1({
+      progressions: ['ii-V-I', 'minor-blues'],
+      exerciseTypes: ['interval', 'progression'],
+    });
+    const migrated = importProfile(saved)!;
+    expect(migrated.settings.progressions, 'the whole choruses and the vamps').toEqual([
+      'ii-V-I', 'minor-blues', 'vi-ii-V-I', 'doo-wop', 'sus-resolution', 'blues-12-bar',
+      'blues-quick-change', 'minor-blues-full', 'blues-8-bar', 'dorian-vamp',
+      'mixolydian-vamp', 'funk-vamp', 'phrygian-vamp', 'cantaloupe',
+    ]);
+    expect(migrated.settings.exerciseTypes, 'degrees and bass lines')
+      .toEqual(['interval', 'progression', 'degree', 'bass-degree']);
+    // What was already chosen stays chosen, and nothing else arrives.
+    expect(migrated.settings.progressions, 'not every progression in the library')
+      .not.toContain('so-what');
+  });
+
+  it('adds nothing twice when a profile already has some of them', () => {
+    const saved = v1({ progressions: ['doo-wop', 'ii-V-I'] });
+    const migrated = importProfile(saved)!;
+    const added = (migrated.settings.progressions ?? []).filter((id) => id === 'doo-wop');
+    expect(added, 'one doo-wop, not two').toEqual(['doo-wop']);
+  });
+
   it('leaves a profile that never chose its colours with all of them', () => {
     const migrated = importProfile(v1())!;
     expect(migrated.settings.colours, 'the default is everything').toEqual([...COLOUR_IDS]);

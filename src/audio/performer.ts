@@ -14,6 +14,13 @@ export interface PerformerOptions {
   swing?: number;
   /** 0–1 timing and velocity jitter. */
   humanize?: number;
+  /**
+   * Render for a speaker that cannot reproduce the bass register.
+   *
+   * Carried on every note this performer schedules; only the bass acts on
+   * it, because every other voice already sits where a phone can radiate.
+   */
+  smallSpeaker?: boolean;
 }
 
 export interface NotePlayOptions {
@@ -330,6 +337,7 @@ export class Performer {
       tempo: opts.tempo ?? 120,
       swing: opts.swing ?? 0.55,
       humanize: opts.humanize ?? 0.5,
+      smallSpeaker: opts.smallSpeaker ?? false,
     };
   }
 
@@ -357,6 +365,18 @@ export class Performer {
   origin(): number {
     this.engine.acquire();
     return this.engine.now() + LOOKAHEAD;
+  }
+
+  /**
+   * The audio clock, without asking for the device's audio.
+   *
+   * `origin` is for starting something and takes the session with it; this
+   * is for anything that has already started and only needs to know where
+   * the clock has got to — a loop deciding whether the next chorus is close
+   * enough to schedule.
+   */
+  now(): number {
+    return this.engine.now();
   }
 
   stop(): void {
@@ -404,6 +424,7 @@ export class Performer {
       velocity: v,
       pan: opts.pan ?? 0,
       gain: opts.gain ?? 1,
+      smallSpeaker: this.opts.smallSpeaker,
     });
     // Allow for the release tail before the voice is considered finished.
     this.engine.track(voice, time + seconds + 3);
@@ -420,6 +441,28 @@ export class Performer {
   ): number {
     const at = origin + this.beatOffset(beat) + this.jitter();
     this.note(midi, at, beats * this.beatSeconds, velocity, opts);
+    return at;
+  }
+
+  /**
+   * A note placed by beat but lasting a fixed time, however fast the tempo.
+   *
+   * Everything melodic is written in beats at both ends: a half note is half
+   * a bar whatever the tempo, so `noteAtBeat` scales its length with the
+   * clock. A cymbal is not. A ride struck at 90 and at 240 rings for the same
+   * second and a half, because what decides is the bronze. So the kit places
+   * its strokes in beats and gives their length in seconds.
+   */
+  hit(
+    midi: number,
+    origin: number,
+    beat: number,
+    seconds: number,
+    velocity = 0.7,
+    opts: NotePlayOptions = {},
+  ): number {
+    const at = origin + this.beatOffset(beat) + this.jitter();
+    this.note(midi, at, seconds, velocity, opts);
     return at;
   }
 
@@ -544,9 +587,18 @@ export class Performer {
     return this.beatOffset(beat);
   }
 
-  /** Builds the chord list a progression needs, with voice leading threaded. */
+  /**
+   * Builds the chord list a progression needs, with voice leading threaded.
+   *
+   * It wants a chord and a length, and nothing cares where they came from:
+   * the exercises hand it a realised progression, and the play-along hands it
+   * the very chords the cheat sheet is drawing. Taking the narrower of those
+   * two would have meant voicing a progression twice — once for the eye and
+   * once for the ear — and the two drifting apart is exactly the bug the
+   * reference module was written to make impossible.
+   */
   static changes(
-    realised: readonly RealisedChord[],
+    realised: readonly { chord: RealisedChord['chord']; beats: number }[],
     voicings: readonly Voicing[],
   ): Array<BassChord & { voicing: Voicing }> {
     return realised.map((r, i) => ({

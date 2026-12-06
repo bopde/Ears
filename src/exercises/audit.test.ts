@@ -4,6 +4,7 @@ import {
 } from '../music/degrees';
 import { EXERCISE_TYPES } from './registry';
 import type { AnswerField, AnswerOption, Question } from './types';
+import { CANDIDATE_VOICE } from './tonic';
 import { defaultSettings } from '../session/settings';
 import { makeRng } from '../lib/rng';
 import { FakePerformer } from '../test-support';
@@ -148,7 +149,9 @@ function checkHint(q: Question, where: string) {
     if (!samePitchClasses(sounded, new Set([0]))) {
       flag('hint: "Reference C" does not play C', `${where} played ${[...sounded]}`);
     }
-  } else if (label === 'Root' || label === 'Tonic') {
+  } else if (label === 'Root' || label === 'Tonic' || label === 'Hear home') {
+    // Three names for one promise: sound the note the question is counted
+    // from, and nothing else.
     if (q.keyPc === null) flag('hint: root/tonic hint on a question with no key', where);
     else if (!samePitchClasses(sounded, new Set([q.keyPc]))) {
       flag(`hint: "${label}" does not play the ${label.toLowerCase()}`,
@@ -705,6 +708,50 @@ function optionIsTrue(
   perf: FakePerformer,
 ): boolean | null {
   switch (type) {
+    case 'degree': {
+      // Exactly checkable, and the one exercise where it matters most: a
+      // degree is a distance from the tonic, and the tonic is the key the
+      // question declares. The notes to name are the ones in the candidate
+      // voice — the cadence that sets the key is comped in another.
+      if (q.keyPc === null) return null;
+      const at = Number(field.key.slice(1));
+      const spoken = perf.notes
+        .filter((n) => n.instrument === CANDIDATE_VOICE)
+        .sort((a, b) => a.time - b.time);
+      if (!Number.isInteger(at) || spoken[at] === undefined) return null;
+      return mod(spoken[at].midi - q.keyPc, 12) === Number(option.id);
+    }
+    case 'bass-degree': {
+      // The one exercise whose answer the bass itself states. Every chord
+      // contributes exactly one note the line calls its root, in order, so
+      // the Nth of them is the Nth chord's root — and the answer is how far
+      // that is above the key the question declares.
+      if (q.keyPc === null) return null;
+      const at = Number(field.key.slice(1));
+      const roots = perf.bass
+        .filter((b) => b.role === 'root')
+        .sort((a, b) => a.beat - b.beat);
+      if (!Number.isInteger(at) || roots[at] === undefined) return null;
+      return mod(roots[at].midi - q.keyPc, 12) === Number(option.id);
+    }
+    case 'home': {
+      // Naming the note is the key-centre question and is exempt for the
+      // same reason; the rungs below it are not, and this is what they
+      // promise. The notes under the question are the ones in the candidate
+      // voice — the comping is in another.
+      if (field.key !== 'home' || q.keyPc === null) return null;
+      const under = perf.notes
+        .filter((n) => n.instrument === CANDIDATE_VOICE)
+        .sort((a, b) => a.time - b.time);
+      if (!under.length) return null;
+      const rests = (n: { midi: number }) => mod(n.midi, 12) === q.keyPc;
+      // "Is this home?": one note, and the answer is whether it is the tonic.
+      if (option.id === 'yes') return under.length === 1 && rests(under[0]);
+      if (option.id === 'no') return under.length === 1 && !rests(under[0]);
+      // "Which one?": the option is an index into the notes that sounded.
+      const at = Number(option.id);
+      return Number.isInteger(at) && under[at] !== undefined ? rests(under[at]) : null;
+    }
     case 'chord-quality':
       return q.keyPc === null ? null : chordFits(q.keyPc, option.id, sound.pcs);
     case 'chord-full':
@@ -1064,7 +1111,7 @@ function checkAnswers(type: string, q: Question, perf: FakePerformer, where: str
  * function rather than of which pitch classes sounded — the existing
  * checks cover that exercise. Everything else has to be judgeable.
  */
-const UNJUDGED = new Set(['key:key', 'chord-full:root']);
+const UNJUDGED = new Set(['key:key', 'home:key', 'chord-full:root']);
 
 function sweep(): { generated: number } {
   if (swept) return swept;

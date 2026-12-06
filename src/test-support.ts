@@ -36,6 +36,16 @@ export class FakePerformer {
   /** The bass line underneath a progression, in schedule order. */
   bass: Array<{ midi: number; beat: number; time: number; role: BassRole }> = [];
   drones = 0;
+  /** Which pitch class each drone held, in schedule order. */
+  droneRoots: number[] = [];
+  /**
+   * What each drone put above its root, where anything.
+   *
+   * A drone's fifth is a second note being offered as home, which some
+   * questions want and some cannot have — so a test needs to see it rather
+   * than infer it from a note count.
+   */
+  droneFifths: Array<number | null> = [];
   stops = 0;
   released = 0;
   tempo = 120;
@@ -48,8 +58,29 @@ export class FakePerformer {
     if (opts.tempo) this.tempo = opts.tempo;
   }
 
+  /**
+   * A moment's lead on the clock, as the real performer takes.
+   *
+   * It has to move with `clock` rather than stand still: a loop decides
+   * whether the next chorus is close enough by comparing the two, and a
+   * fake whose origin was always a second after a clock that was always
+   * zero would tell it the music had not started yet, for ever.
+   */
   origin(): number {
-    return 1;
+    return this.clock + 1;
+  }
+
+  /**
+   * The clock, which a test drives by hand.
+   *
+   * A loop asks where the clock has got to and schedules what is close
+   * enough; a test that can move the clock can play ten choruses in no time
+   * at all and look at every one of them.
+   */
+  clock = 0;
+
+  now(): number {
+    return this.clock;
   }
 
   stop(): void {
@@ -84,6 +115,19 @@ export class FakePerformer {
   ): number {
     const at = origin + beat * this.beatSeconds;
     this.note(midi, at, beats * this.beatSeconds, velocity, opts);
+    return at;
+  }
+
+  hit(
+    midi: number,
+    origin: number,
+    beat: number,
+    seconds: number,
+    velocity = 0.7,
+    opts: NotePlayOptions = {},
+  ): number {
+    const at = origin + beat * this.beatSeconds;
+    this.note(midi, at, seconds, velocity, opts);
     return at;
   }
 
@@ -161,6 +205,8 @@ export class FakePerformer {
   ): void {
     if (origin < 0) throw new Error('Drone scheduled in the past');
     this.drones += 1;
+    this.droneRoots.push(rootPc);
+    this.droneFifths.push(fifth);
     this.progressions.push(beats);
     // Recorded as notes as well as counted: a drone is audible material, and
     // anything checking what a question sounds has to be able to see it.

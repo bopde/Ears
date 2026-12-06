@@ -3,29 +3,25 @@ import {
   buildOptions, chooseKey, chooseTarget, optionCount, pickDistractors, questionId, tempoFor,
 } from './support';
 import {
-  PROGRESSIONS, nearestProgressions, progressionConceptId, realiseProgression, romanLine,
+  nearestProgressions, progressionConceptId, romanLine, sharesSignature,
   type ProgressionDef, type RealisedChord,
 } from '../music/progressions';
+import {
+  buildChanges, enabledProgressions, keyTonality, type Changes,
+} from './changes';
+import { heardIn } from '../music/repertoire';
 import {
   CHORD_QUALITIES, basicChord, chordConceptId, chordSymbol, colourSounded, makeChord,
   nearestQualities, type Chord,
 } from '../music/chords';
-import {
-  couldSound, voiceChord, voiceProgression, type Voicing, type VoicingStyle,
-} from '../music/voicing';
-import {
-  COLOUR_NOTE, approachFromAbove, bassStyleFor, chooseVoicing, voicingLabel,
-} from './voicing-plan';
-import { Performer, progressionBass, type BassNote } from '../audio/performer';
-import { rootMotionLine } from '../audio/reference';
+import { couldSound } from '../music/voicing';
+import { COLOUR_NOTE, voicingLabel } from './voicing-plan';
 import { bassLandings, revealRows } from './rows';
 import { distinctChords, soundingPitchClasses, unambiguousChords } from './ambiguity';
 import { BASIC_OF, isBasicQuality } from '../music/degrees';
 import { keyName } from '../music/pitch';
 import { formatList } from './chord';
 
-/** A modal progression is named like a major key; only minor has its own. */
-const keyTonality = (def: ProgressionDef) => (def.tonality === 'minor' ? 'minor' : 'major');
 import type { PracticeSettings } from '../session/settings';
 import type { Rng } from '../lib/rng';
 import { clamp, mod } from '../lib/util';
@@ -74,13 +70,50 @@ function sameLengthDistractors(
 }
 
 /**
+ * Makes sure one wrong answer owns the chord the right one is known by.
+ *
+ * Without this, a third of questions could be answered by hearing the
+ * signature chord and nothing else — measured, not guessed, and flat across
+ * the difficulty curve, so the hardest level was no harder in the one way
+ * that matters. The swap goes to the longest-matching rival available and
+ * takes the place of the distractor furthest from the target, so what is
+ * given up is the option that was doing the least work anyway.
+ *
+ * Nothing happens where no rival of the same length holds the chord. A
+ * dim-passing's ♯i°7 is the only one in the library, and reaching past the
+ * length to find a rival would hand over the shortcut this one closes:
+ * an option that is a chord longer than what sounded can be counted out
+ * without listening at all.
+ */
+function withSignatureRival(
+  rng: Rng,
+  target: ProgressionDef,
+  chosen: readonly ProgressionDef[],
+  pool: readonly ProgressionDef[],
+): ProgressionDef[] {
+  if (!chosen.length || chosen.some((p) => sharesSignature(target, p))) return [...chosen];
+  const taken = new Set(chosen.map((p) => p.id));
+  // Same length, for the same reason the distractors were picked that way:
+  // an option a chord longer than what sounded can be counted out without
+  // listening, which trades one shortcut for another.
+  const rivals = pool.filter((p) => p.id !== target.id
+    && !taken.has(p.id)
+    && p.chords.length === target.chords.length
+    && sharesSignature(target, p));
+  if (!rivals.length) return [...chosen];
+  const rival = rng.pick(rivals);
+  const dropped = nearestProgressions(target, chosen, chosen.length).pop()!;
+  return chosen.map((p) => (p === dropped ? rival : p));
+}
+
+/**
  * How many options to offer.
  *
  * Capped by how many same-length alternatives exist: a question with three
  * believable options is a better question than one with eight, five of which
  * announce themselves as wrong by their shape.
  */
-function progressionOptionCount(
+export function progressionOptionCount(
   difficulty: number,
   target: ProgressionDef,
   pool: readonly ProgressionDef[],
@@ -89,95 +122,6 @@ function progressionOptionCount(
     (p) => p.id !== target.id && p.chords.length === target.chords.length,
   ).length;
   return Math.max(3, Math.min(optionCount(difficulty, pool.length), sameLength + 1));
-}
-
-function enabledProgressions(settings: PracticeSettings): ProgressionDef[] {
-  const allowed = new Set(settings.progressions);
-  const pool = PROGRESSIONS.filter((p) => allowed.has(p.id));
-  return pool.length ? pool : PROGRESSIONS.filter((p) => p.core);
-}
-
-interface Changes {
-  realised: RealisedChord[];
-  voicingStyle: VoicingStyle;
-  /** Whether the voicings were allowed notes the symbols do not name. */
-  tensions: boolean;
-  /** The voicings that were scheduled, so a reveal can list what sounded. */
-  voicings: Voicing[];
-  /** The bass under them, in the order it is struck. */
-  bass: BassNote[];
-  /** One line naming the root motion, as the bass plays it. */
-  motion: string;
-  play: (perf: Performer) => number;
-  playReveal: (perf: Performer) => number;
-  playPlain: (perf: Performer) => number;
-  seconds: (tempo: number) => number;
-}
-
-function buildChanges(ctx: GenContext, def: ProgressionDef, tonic: number): Changes {
-  const realised = realiseProgression(def, tonic);
-  const chords = realised.map((r) => r.chord);
-  const level = clamp(Math.round(ctx.difficulty), 1, 5);
-  // Rootless comping with a walking bass is how these changes are actually
-  // played; a held root with block voicings over it is the training wheels.
-  const style = bassStyleFor(level);
-  const fromAbove = approachFromAbove(ctx.settings, level);
-  // The same curve the chord questions use. Hearing a ii–V–I in close position
-  // and missing it rootless is a gap in one direction, not two, so both kinds
-  // of question have to be able to produce both.
-  const voicingStyle = chooseVoicing(
-    ctx.rng, ctx.settings.voicingMode, level, ctx.voicingFocus, def.voicing,
-  );
-  const tensions = voicingStyle !== 'close';
-  const voicings = voiceProgression(chords, {
-    style: voicingStyle,
-    maxNotes: 5,
-    // At the bottom of the curve "close" means root position, not merely
-    // the tones packed together: the root has to be the note underneath.
-    rootPosition: voicingStyle === 'close',
-    // And close position is the one style that stays plain, so the plainest
-    // setting and the first levels sound the chords and nothing else.
-    // Everywhere else the voicing may add what a pianist would: without this,
-    // the ii–V–I's G7 sounded no 9th in a question while the cheat sheet
-    // taught it with one.
-    tensions,
-  });
-  const changes = Performer.changes(realised, voicings);
-  // Root position over a root bass: the changes with nothing on top of them.
-  const plain = Performer.changes(
-    realised,
-    chords.map((chord) => voiceChord(chord, { style: 'close', rootPosition: true, maxNotes: 5 })),
-  );
-  const totalBeats = realised.reduce((n, r) => n + r.beats, 0);
-
-  const line = progressionBass(changes, style, { approachFromAbove: fromAbove });
-  return {
-    realised,
-    voicingStyle,
-    tensions,
-    voicings,
-    bass: line,
-    // The same call the performer makes, so the description and the audio are
-    // reading from one line rather than two that happen to agree.
-    motion: rootMotionLine(line),
-    play: (perf) => {
-      perf.configure({ tempo: tempoFor(ctx, 118) });
-      return perf.progression(changes, perf.origin(), {
-        style,
-        approachFromAbove: fromAbove,
-      }) + 0.5;
-    },
-    playReveal: (perf) => {
-      perf.configure({ tempo: Math.round(tempoFor(ctx, 118) * 0.82) });
-      return perf.progression(changes, perf.origin(), { style: 'root-fifth' }) + 0.5;
-    },
-    playPlain: (perf) => {
-      perf.configure({ tempo: Math.round(tempoFor(ctx, 118) * 0.82) });
-      // Roots only, so the motion between them is all there is to hear.
-      return perf.progression(plain, perf.origin(), { style: 'root' }) + 0.5;
-    },
-    seconds: (tempo) => (totalBeats * 60) / tempo,
-  };
 }
 
 const chordLabel = (chord: Chord, settings: PracticeSettings) => chordSymbol(chord, settings.accidental);
@@ -199,7 +143,9 @@ export const progressionExercise: ExerciseType = {
     const changes = buildChanges(ctx, def, tonic);
 
     const n = progressionOptionCount(ctx.difficulty, def, pool);
-    const distractors = sameLengthDistractors(ctx.rng, def, pool, n - 1, ctx.difficulty);
+    const distractors = withSignatureRival(
+      ctx.rng, def, sameLengthDistractors(ctx.rng, def, pool, n - 1, ctx.difficulty), pool,
+    );
 
     return {
       id: questionId('progression'),
@@ -238,6 +184,7 @@ export const progressionExercise: ExerciseType = {
       },
       reveal: {
         heading: def.name,
+        heardIn: heardIn(def.id),
         // The analysis on one line, in the home key — what a chart would
         // be marked up with. Brackets are a drawn mark rather than a
         // written one, so a line of text leaves them to the rows.
@@ -245,7 +192,10 @@ export const progressionExercise: ExerciseType = {
         // Then what to listen for next time: the motion between the roots,
         // read off the bass notes that were actually scheduled rather than
         // off the numerals, so it cannot describe something else.
-        notes: `${changes.motion}  ·  ${voicingLabel(changes.voicingStyle)}`,
+        // The motion line is empty for a whole chorus, where reading out
+        // eleven moves is no help; the voicing still gets named.
+        notes: [changes.motion, voicingLabel(changes.voicingStyle)]
+          .filter(Boolean).join('  ·  '),
         rows: revealRows(changes.realised, changes.voicings, changes.bass, ctx.settings),
       },
       estimatedSeconds: Math.round(changes.seconds(tempoFor(ctx, 118))) + 12,
@@ -418,6 +368,7 @@ export const progressionChordExercise: ExerciseType = {
       },
       reveal: {
         heading: chordLabel(target, ctx.settings),
+        heardIn: heardIn(def.id),
         detail: `${realised[index].roman} of ${keyName(tonic, keyTonality(def))}  ·  ${def.name}`,
         // What this chord sounded over what its symbol names. The question
         // asked for the basic quality, so this says where the extra notes

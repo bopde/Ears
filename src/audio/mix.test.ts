@@ -5,12 +5,15 @@ import {
   type AudioEngine,
 } from './engine';
 import { Performer } from './performer';
-import { BASS_INSTRUMENT, BASS_LEVEL } from './instruments';
+import {
+  BASS_INSTRUMENT, BASS_LEVEL, DRUM, DRUM_INSTRUMENT, METAL_RATIOS, drumSeconds,
+} from './instruments';
 import { playReference, playReferenceChord, referenceVoicings } from './reference';
 import { PROGRESSIONS, realiseProgression } from '../music/progressions';
 import { REGISTER, midiToFreq } from '../music/pitch';
 import { voiceProgression } from '../music/voicing';
 import type { BassStyle } from './performer';
+import { defaultSettings } from '../session/settings';
 
 /**
  * What the mix does when everything plays at once.
@@ -390,5 +393,225 @@ describe('the output has headroom', () => {
     const curve = makeSoftClipCurve();
     const i = Math.round(((LIMITER_KNEE / 2 + 1) / 2) * (curve.length - 1));
     expect(curve[i] * LIMITER_POST).toBeCloseTo((LIMITER_KNEE / 2) * LIMITER_POST, 3);
+  });
+});
+
+/**
+ * Magnitude at one frequency over a window of samples, by Goertzel.
+ *
+ * The partials of a known note sit at known frequencies, so there is no need
+ * for a transform: asking at each harmonic in turn is exact and cheap.
+ */
+function atHz(data: Float32Array, hz: number, from: number, to: number): number {
+  const w = (2 * Math.PI * hz) / RATE;
+  const coeff = 2 * Math.cos(w);
+  let s1 = 0;
+  let s2 = 0;
+  for (let i = from; i < to; i++) {
+    const s = data[i] + coeff * s1 - s2;
+    s2 = s1;
+    s1 = s;
+  }
+  return Math.hypot(s1 - s2 * Math.cos(w), s2 * Math.sin(w)) / (to - from);
+}
+
+/** One bass note, held, rendered through the real chain. */
+async function heldBass(midi: number, smallSpeaker: boolean): Promise<Float32Array> {
+  const real = Math.random;
+  Math.random = seeded(4242);
+  try {
+    return await rendered(`held bass ${midi}`, async () => {
+      const { ctx, engine } = rig(2.5, 1);
+      const perf = new Performer(engine, { tempo: 120, humanize: 0, smallSpeaker });
+      perf.note(midi, 0, 2, 0.72, { instrument: BASS_INSTRUMENT });
+      return (await ctx.startRendering()).getChannelData(0);
+    });
+  } finally {
+    Math.random = real;
+  }
+}
+
+describe('the small-speaker setting reaches the speaker', () => {
+  /** What a phone can radiate. Below this the note is not there at all. */
+  const PHONE_HZ = 500;
+
+  /** Everything above a phone's corner, well after the filter has settled. */
+  const body = (data: Float32Array, midi: number): number => {
+    const f = midiToFreq(midi);
+    const from = Math.round(RATE * 0.8);
+    const to = Math.round(RATE * 1.8);
+    let sum = 0;
+    for (let h = 1; h * f <= RATE / 2; h += 1) {
+      if (h * f < PHONE_HZ) continue;
+      sum += atHz(data, h * f, from, to) ** 2;
+    }
+    return Math.sqrt(sum);
+  };
+
+  it('puts the body of the note where a phone can play it', async () => {
+    // End to end: the setting, through the performer, onto the note, into
+    // the filter, out of the real master chain. The analytical version of
+    // this is in audibility.test.ts; what this adds is that the plumbing
+    // between the setting and the filter is actually connected.
+    for (const midi of [REGISTER.bass.lo, 40, REGISTER.bass.hi]) {
+      const [off, on] = [await heldBass(midi, false), await heldBass(midi, true)];
+      const gain = decibels(body(on, midi), body(off, midi));
+      expect(gain, `MIDI ${midi} above ${PHONE_HZ} Hz, a second into the note`)
+        .toBeGreaterThan(midi === REGISTER.bass.hi ? 3 : 9);
+    }
+  }, 60000);
+
+  it('leaves the note alone when it is off, which is the default', async () => {
+    // The trade is real — a filter that does not close is a sawtooth — so
+    // nobody on headphones should be given it without asking.
+    expect(defaultSettings().smallSpeaker, 'off by default').toBe(false);
+    // And the fundamental rings on either way: this is a tone control, not
+    // a transposition, so the note a good speaker plays is unchanged.
+    const [plain, loud] = [await heldBass(40, false), await heldBass(40, true)];
+    const f = midiToFreq(40);
+    const [from, to] = [Math.round(RATE * 0.8), Math.round(RATE * 1.8)];
+    expect(decibels(atHz(loud, f, from, to), atHz(plain, f, from, to)),
+      'the fundamental is the same note either way').toBeLessThan(3);
+  }, 60000);
+});
+
+/** One bar of the ride pattern with the hats, the way a play-along plays it. */
+async function drumBar(): Promise<Measured> {
+  const real = Math.random;
+  Math.random = seeded(7);
+  try {
+    const { ctx, engine } = rig(3, 1);
+    const perf = new Performer(engine, { tempo: 120, humanize: 0, swing: 0.55 });
+    // `hit`, not `noteAtBeat`, because that is what the play-along uses: a
+    // cymbal's ring is a fixed number of seconds, not a fraction of the bar,
+    // and measuring a shorter ring than the app plays would flatter the mix.
+    for (const beat of [0, 1, 1.5, 2, 3, 3.5]) {
+      perf.hit(DRUM.ride, 0.1, beat, drumSeconds(DRUM.ride),
+        beat % 1 === 0 ? 0.8 : 0.55, { instrument: DRUM_INSTRUMENT });
+    }
+    for (const beat of [1, 3]) {
+      perf.hit(DRUM.hat, 0.1, beat, drumSeconds(DRUM.hat), 0.7,
+        { instrument: DRUM_INSTRUMENT });
+    }
+    return measure(await ctx.startRendering() as never);
+  } finally {
+    Math.random = real;
+  }
+}
+
+/** One drum, struck once, as raw samples. */
+async function oneHit(midi: number): Promise<Float32Array> {
+  const real = Math.random;
+  Math.random = seeded(11);
+  try {
+    return await rendered(`drum ${midi}`, async () => {
+      const { ctx, engine } = rig(drumSeconds(midi) + 0.6, 1);
+      const perf = new Performer(engine, { tempo: 120, humanize: 0 });
+      perf.note(midi, 0.05, drumSeconds(midi), 0.8, { instrument: DRUM_INSTRUMENT });
+      return (await ctx.startRendering()).getChannelData(0);
+    });
+  } finally {
+    Math.random = real;
+  }
+}
+
+/**
+ * A gentle high-pass, applied twice, for asking what is left up top.
+ *
+ * Twelve decibels an octave is not a surgical split, and it does not need
+ * to be: what it is used for here is comparing one window of a cymbal
+ * against another window of the same cymbal, where both go through the
+ * same filter and only the ratio is read.
+ */
+function highpassed(data: Float32Array, hz: number): Float32Array {
+  const a = 1 / (1 + 2 * Math.PI * hz / RATE);
+  let out = data;
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Float32Array(out.length);
+    for (let i = 1; i < out.length; i++) {
+      next[i] = a * (next[i - 1] + out[i] - out[i - 1]);
+    }
+    out = next;
+  }
+  return out;
+}
+
+/** RMS over a window, in seconds. */
+function rms(data: Float32Array, from: number, to: number): number {
+  let sum = 0;
+  const a = Math.round(RATE * from);
+  const b = Math.min(data.length, Math.round(RATE * to));
+  for (let i = a; i < b; i++) sum += data[i] * data[i];
+  return Math.sqrt(sum / Math.max(1, b - a));
+}
+
+describe('the drums keep time without taking over', () => {
+  it('sits under the comping and under the bass', async () => {
+    // What a play-along is for is hearing the changes go round, so the kit
+    // that marks the time cannot be the loudest thing in it. A trio puts
+    // the ride a few decibels under the piano; much past that and it is a
+    // drum solo with chords behind it, much under and there is no time.
+    const [drums, comping_, bass] = [
+      await drumBar(),
+      await comping('root-fifth', 'comping'),
+      await comping('root-fifth', 'bass'),
+    ];
+    const underComping = decibels(drums.loudest, comping_.loudest);
+    expect(underComping, `drums against the comping: ${underComping.toFixed(1)} dB`)
+      .toBeLessThan(-5);
+    expect(underComping, 'and still plainly there').toBeGreaterThan(-13);
+    const underBass = decibels(drums.loudest, bass.loudest);
+    expect(underBass, `drums against the bass: ${underBass.toFixed(1)} dB`).toBeLessThan(-2);
+    expect(underBass).toBeGreaterThan(-10);
+  }, 60000);
+
+  it('rings on the ride and stops dead on the hat', async () => {
+    // The difference between the two is the whole reason there are two: the
+    // ride is the pulse you hear through everything, the hat is a mark on 2
+    // and 4 that has to be gone before the next beat.
+    const ride = await oneHit(DRUM.ride);
+    const hat = await oneHit(DRUM.hat);
+    const start = (d: Float32Array) => rms(d, 0.05, 0.1);
+    // A ride still sounding half a second later, under the next beat.
+    expect(decibels(rms(ride, 0.5, 0.55), start(ride)), 'the ride rings on')
+      .toBeGreaterThan(-24);
+    // And what is left of it by then is the wash rather than the ping,
+    // which is the difference between a cymbal and a woodblock: the stick
+    // on the metal dies inside a beat, the metal itself goes on.
+    const top = highpassed(ride, 8000);
+    const share = (from: number, to: number) => rms(top, from, to) / rms(ride, from, to);
+    expect(share(0.5, 0.55) / share(0.05, 0.1), 'what is left is the top of it')
+      .toBeGreaterThan(1.4);
+    // A hi-hat gone well inside a beat at any tempo this app will play.
+    expect(decibels(rms(hat, 0.15, 0.2), start(hat)), 'the hat is gone')
+      .toBeLessThan(-24);
+  }, 60000);
+
+  it('has finished by the time it says it has', async () => {
+    // A caller asks drumSeconds how long to hold the voice open. If the
+    // sound is still going when that runs out, the voice is torn down mid
+    // cymbal, which is a click.
+    for (const midi of [DRUM.ride, DRUM.hat]) {
+      const data = await oneHit(midi);
+      const end = 0.05 + drumSeconds(midi);
+      const left = decibels(rms(data, end - 0.05, end), rms(data, 0.05, 0.1));
+      expect(left, `MIDI ${midi} has ${left.toFixed(0)} dB left when its time is up`)
+        .toBeLessThan(-30);
+    }
+  }, 60000);
+
+  it('is made of metal, which is to say of nothing in tune', () => {
+    // A cymbal has no pitch because its partials are not multiples of
+    // anything. Six oscillators in whole-number ratios would be a chord;
+    // what makes this a cymbal is that no two of them nearly agree.
+    for (let i = 0; i < METAL_RATIOS.length; i++) {
+      for (let j = i + 1; j < METAL_RATIOS.length; j++) {
+        const ratio = METAL_RATIOS[j] / METAL_RATIOS[i];
+        for (const whole of [1, 1.5, 2, 2.5, 3, 4]) {
+          expect(Math.abs(ratio - whole), `${METAL_RATIOS[i]} against ${METAL_RATIOS[j]}`)
+            .toBeGreaterThan(0.04);
+        }
+      }
+    }
   });
 });

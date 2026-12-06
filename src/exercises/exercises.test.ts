@@ -90,13 +90,24 @@ describe('question generation', () => {
       });
 
       it('does not park the right answer in the same slot', () => {
-        const positions = new Set<number>();
+        // Per field, and the widest spread any of them manages. What this
+        // catches is a generator that builds its options around the answer
+        // and forgets to shuffle, which parks every field at once. Asking
+        // it of each field separately would instead catch the music: the
+        // last chord of a cadence is the tonic nearly every time, and a
+        // learner who answers "1" there and is right has learnt a true
+        // thing about cadences rather than beaten the exercise.
+        const positions = new Map<string, Set<number>>();
         for (let seed = 0; seed < 30; seed++) {
           const question = type.generate(context(3, seed * 7919))!;
-          const field = question.fields[question.fields.length - 1];
-          positions.add(field.options.findIndex((o) => o.id === question.correct[field.key]));
+          for (const field of question.fields) {
+            const at = field.options.findIndex((o) => o.id === question.correct[field.key]);
+            const seen = positions.get(field.key) ?? new Set<number>();
+            positions.set(field.key, seen.add(at));
+          }
         }
-        expect(positions.size, `${type.id} shuffles answers`).toBeGreaterThan(2);
+        const spread = Math.max(...[...positions.values()].map((s) => s.size));
+        expect(spread, `${type.id} shuffles answers`).toBeGreaterThan(2);
       });
 
       it('leans towards the concepts the selector asks for', () => {
@@ -106,6 +117,17 @@ describe('question generation', () => {
         // was never the one just heard. It is a weight now, and what a
         // test can hold is that asking for something makes it markedly
         // more likely than not asking.
+        //
+        // Measured as a lift in odds rather than in rate, because rates
+        // are not comparable across exercises. A chord quality is one of
+        // eighteen and turns up 6% of the time unasked, so doubling it is
+        // easy. A bass line lands on four degrees at once out of the nine
+        // its progressions reach, so the degree asked for is already
+        // there 44% of the time, and nothing short of obeying the list
+        // outright could lift that by half again — the ceiling is 2.3x
+        // and the first version of this test asked for 1.3x of it. The
+        // odds ratio asks the same question of both, and every exercise
+        // in the registry clears it by a similar margin.
         const pool = type.pool(settings);
         const wanted = pool[Math.floor(pool.length / 2)];
         const RUNS = 600;
@@ -119,9 +141,10 @@ describe('question generation', () => {
         };
         const asked = rate([wanted]);
         const unasked = rate([]);
+        const odds = (p: number) => p / (1 - p);
         const where = `${type.id} targets ${wanted}: `
           + `${(asked * 100).toFixed(0)}% asked, ${(unasked * 100).toFixed(0)}% not`;
-        expect(asked, where).toBeGreaterThan(unasked * 1.3);
+        expect(odds(asked) / odds(unasked), where).toBeGreaterThan(1.5);
       });
     });
   }

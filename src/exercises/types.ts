@@ -3,6 +3,7 @@ import type { Performer } from '../audio/performer';
 import type { PracticeSettings } from '../session/settings';
 import type { VoicingStyle } from '../music/voicing';
 import type { ArrowKind, ChordNote } from '../music/progressions';
+import type { SongRef } from '../music/repertoire';
 
 export interface AnswerOption {
   id: string;
@@ -119,6 +120,15 @@ export interface Reveal {
   played?: SoundedChord;
   /** One row per chord, for the progression types. Tap a row to open it. */
   rows?: RevealRow[];
+  /**
+   * Tunes this progression can be heard in, each a search away.
+   *
+   * A miss is the moment a learner most wants to hear the real thing, and
+   * everything the app plays is its own synth. Carried on the reveal rather
+   * than looked up by the screen so that an exercise decides whether its
+   * question was about the progression at all.
+   */
+  heardIn?: readonly SongRef[];
 }
 
 export interface Question {
@@ -146,6 +156,28 @@ export interface Question {
    * different rendering rather than a slower one.
    */
   playPlain?(perf: Performer): number;
+  /**
+   * The answer the learner gave, sounded, and then the right one.
+   *
+   * Only where hearing the wrong answer teaches something the reveal cannot
+   * say — a tonic that is not the tonic argues with every chord over it, and
+   * that is the lesson. Given the answers rather than closing over them,
+   * because the question is built before anyone has answered it.
+   */
+  playChoice?: {
+    /** What the button says, since only the question knows what it will hear. */
+    label: string;
+    play(perf: Performer, answers: FieldAnswers): number;
+  };
+  /**
+   * What to listen for, shown beside the question and not only after it.
+   *
+   * A hint costs the learner a mark and tells them about this question; a tip
+   * costs nothing and tells them about the skill. The exercises where people
+   * get stuck for want of a method rather than for want of practice are the
+   * ones that carry them.
+   */
+  tips?: readonly string[];
   /**
    * How the chords were voiced, when that was a choice the question made.
    *

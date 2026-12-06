@@ -18,6 +18,8 @@ const KIND_TITLE: Record<ConceptKind, string> = {
   mode: 'Modes',
   progression: 'Progressions',
   key: 'Key centres',
+  home: 'Finding home',
+  degree: 'Scale degrees',
   inversion: 'Inversions',
   voicing: 'Voicings',
   colour: 'Colour',
@@ -54,7 +56,7 @@ export function Progress({ onBack, onStart }: { onBack: () => void; onStart: () 
   }
 
   const kinds: ConceptKind[] = [
-    'chord', 'inversion', 'interval', 'mode', 'progression', 'key',
+    'chord', 'inversion', 'interval', 'degree', 'mode', 'progression', 'home', 'key',
   ];
 
   return (

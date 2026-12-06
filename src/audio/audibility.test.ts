@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASS_CEILING_HZ, BASS_CLOSE_TAU, BASS_FLOOR_HZ, BASS_LEVEL, BASS_PARTIALS, BASS_SUSTAIN_RATIO,
-  BASS_TILT, bassAttackHz, bassFilterGain, bassPartials, bassSustainHz,
+  BASS_TILT, SMALL_SPEAKER_SUSTAIN, bassAttackHz, bassFilterGain, bassPartials, bassSustainHz,
 } from './instruments';
 import { REGISTER, midiToFreq } from '../music/pitch';
 
@@ -299,5 +299,86 @@ describe('and is worth listening to when it gets there', () => {
     }
     const sustain = bassSustainHz(REGISTER.bass.lo);
     expect(bassFilterGain(sustain * 4, sustain), 'well past the cutoff is gone').toBeLessThan(0.1);
+  });
+});
+
+describe('and on a phone, where the sustain never arrived', () => {
+  /**
+   * How much of the note's body a phone receives, with the setting and
+   * without. The attack is the same either way — it already clears a phone —
+   * so what the setting changes is only what happens after it.
+   */
+  const sustain = (midi: number, on: boolean) =>
+    audible(bassPartials(midi, 'sustain', SOFTEST, on), SPEAKERS.phone);
+
+  it('puts the body of the note above a phone speaker, on every note', () => {
+    for (const midi of REGISTER_NOTES) {
+      expect(dbBetween(sustain(midi, true), sustain(midi, false)), `MIDI ${midi} gains`)
+        .toBeGreaterThan(4);
+    }
+    // Most of it is won at the bottom, which is where the plain sustain
+    // vanished: MIDI 33 settles at 220 Hz, nearly an octave under what a
+    // phone radiates, while MIDI 50 settles at 500 and was already partly
+    // getting through.
+    expect(dbBetween(sustain(REGISTER.bass.lo, true), sustain(REGISTER.bass.lo, false)))
+      .toBeGreaterThan(15);
+  });
+
+  it('flattens the register rather than tilting it further', () => {
+    // The same claim the plain bass makes, because it is the same reason: a
+    // line whose low notes fade is hard to follow, root motion being an
+    // interval.
+    const spread = (on: boolean) => {
+      const levels = REGISTER_NOTES.map((midi) => sustain(midi, on));
+      return dbBetween(Math.max(...levels), Math.min(...levels));
+    };
+    expect(spread(true), 'no worse than the sustain it replaces')
+      .toBeLessThan(spread(false));
+  });
+
+  it('is not a buzz either, by the same measure', () => {
+    // Opening the filter lets through partials that are further apart
+    // relative to a critical band, so this is a touch smoother rather than
+    // rougher. Held to the same bar so nobody has to wonder.
+    for (const midi of REGISTER_NOTES) {
+      expect(roughness(bassPartials(midi, 'sustain', SOFTEST, true)), `MIDI ${midi}`)
+        .toBeLessThan(0.045);
+    }
+  });
+
+  it('is a trade, and this is the side it gives up', () => {
+    // A filter that barely closes holds its partials in fixed proportion,
+    // which is what a sawtooth is. The plain bass loses its upper partials
+    // by more than 12 dB over the note — that is the plucked string — and
+    // this keeps most of them. Written down because it is the reason this
+    // is a setting and not simply the bass.
+    const top = (ps: Partial[]) => Math.sqrt(ps.slice(7).reduce((s, p) => s + p.amplitude ** 2, 0));
+    for (const midi of REGISTER_NOTES) {
+      const attack = bassPartials(midi, 'attack', SOFTEST);
+      const lost = dbBetween(top(attack), top(bassPartials(midi, 'sustain', SOFTEST, true)));
+      expect(lost, `MIDI ${midi} keeps its upper partials`).toBeLessThan(12);
+    }
+    // And the fundamental is untouched: the note is the same note.
+    for (const midi of REGISTER_NOTES) {
+      expect(bassPartials(midi, 'sustain', SOFTEST, true)[0].amplitude,
+        `MIDI ${midi} fundamental`)
+        .toBeCloseTo(bassPartials(midi, 'sustain', SOFTEST)[0].amplitude, 1);
+    }
+  });
+
+  it('settles between a phone speaker and a tweeter, right across the register', () => {
+    // Clear of a phone's corner the whole way up, which is the point, and
+    // nowhere near a frequency a bass has any business putting its body.
+    for (const midi of REGISTER_NOTES) {
+      expect(bassSustainHz(midi, true), `MIDI ${midi} clears a phone`)
+        .toBeGreaterThan(SPEAKERS.phone.hz * 1.5);
+      expect(bassSustainHz(midi, true), `MIDI ${midi} is still a bass`).toBeLessThan(2000);
+    }
+    // The floor binds over the bottom half of the register, where eight
+    // times the fundamental is still under a phone's corner; above that the
+    // ratio takes over, the way the plain curve works.
+    expect(bassSustainHz(REGISTER.bass.lo, true)).toBe(SMALL_SPEAKER_SUSTAIN.floorHz);
+    expect(bassSustainHz(REGISTER.bass.hi, true))
+      .toBeCloseTo(midiToFreq(REGISTER.bass.hi) * SMALL_SPEAKER_SUSTAIN.ratio, 6);
   });
 });

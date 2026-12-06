@@ -1,6 +1,7 @@
 import type { ExerciseType, GenContext, Question } from './types';
 import { approachFromAbove, bassStyleFor, voicingLabel } from './voicing-plan';
 import { allowedKeys, pitchClassField, questionId } from './support';
+import { HOME_TIPS, dominantPointer, droneContrast } from './tonic';
 import { revealRows } from './rows';
 import { formatList } from './chord';
 import { keyConceptId } from '../music/catalog';
@@ -162,6 +163,24 @@ export const keyExercise: ExerciseType = {
           'Sounds a reference pitch. Finding the key relative to it is the skill being trained — not absolute pitch.',
         play: (perf) => playReference(perf, perf.origin()),
       },
+      tips: HOME_TIPS,
+      // The answer you gave, held under the changes, and then the right one.
+      // A tonic that is not the tonic argues with every chord over it; being
+      // shown a letter does not teach that and hearing it does. Only where
+      // chords played — there is nothing to hold a drone under a bare line.
+      playChoice: material
+        ? {
+          label: 'Yours, then home',
+          play: (perf, answers) => {
+            const chosen = Number(answers.key);
+            return droneContrast(
+              changes,
+              Number.isFinite(chosen) ? chosen : null,
+              tonic,
+            )(perf);
+          },
+        }
+        : undefined,
       // Only where chords played: a melodic-only question has no voicing to
       // name and no changes to list.
       voicing: material ? KEY_VOICING : undefined,
@@ -173,7 +192,14 @@ export const keyExercise: ExerciseType = {
         // the bass that was scheduled.
         detail: melodicOnly
           ? 'Melodic line, no harmony'
-          : [material?.name, rootMotionLine(bass)].filter(Boolean).join('  ·  '),
+          : [
+            material?.name,
+            // Which chord pointed here, where one did. The listening tips
+            // say to find the dominant and count down a fifth; this is that
+            // tip with the working shown, against the music just heard.
+            dominantPointer(realised, tonic, ctx.settings.accidental),
+            rootMotionLine(bass),
+          ].filter(Boolean).join('  ·  '),
         tag: tensions.length ? `played with ${formatList(tensions)}` : undefined,
         notes: material ? voicingLabel(KEY_VOICING) : undefined,
         // One row per chord — the numeral, the symbol, what the hands had

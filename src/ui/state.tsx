@@ -150,7 +150,8 @@ export type Screen =
   | 'results'
   | 'progress'
   | 'reference'
-  | 'settings';
+  | 'settings'
+  | 'jam';
 
 /**
  * A screen's chance to stop the browser taking the user off it.
@@ -175,7 +176,7 @@ export function useRoute(): [
   const read = (): Screen => {
     const hash = window.location.hash.replace('#/', '').replace('#', '');
     const screens: Screen[] = [
-      'home', 'setup', 'session', 'results', 'progress', 'reference', 'settings',
+      'home', 'setup', 'session', 'results', 'progress', 'reference', 'settings', 'jam',
     ];
     return (screens as string[]).includes(hash) ? (hash as Screen) : 'home';
   };

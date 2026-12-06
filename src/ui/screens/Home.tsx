@@ -185,6 +185,15 @@ export function Home({
         Choose what to practise
       </Button>
 
+      {/* Not practice, and deliberately not dressed as it: no score, no
+          clock, nothing to get wrong. The changes go round and you play. */}
+      <HeroButton
+        variant="default"
+        title="Play along"
+        sub="Changes, bass and drums, going round at your tempo"
+        onClick={() => navigate('jam')}
+      />
+
       {!isNew && (
         <div className="stats">
           <Stat value={pct(stats.accuracy)} label="Accuracy" />

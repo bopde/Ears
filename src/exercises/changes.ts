@@ -5,7 +5,9 @@ import {
 } from '../music/progressions';
 import { voiceChord, voiceProgression, type Voicing, type VoicingStyle } from '../music/voicing';
 import { approachFromAbove, bassStyleFor, chooseVoicing } from './voicing-plan';
-import { Performer, progressionBass, type BassNote } from '../audio/performer';
+import {
+  Performer, progressionBass, type BassChord, type BassNote, type BassStyle,
+} from '../audio/performer';
 import { rootMotionLine } from '../audio/reference';
 import type { PracticeSettings } from '../session/settings';
 import { clamp } from '../lib/util';
@@ -39,6 +41,16 @@ export interface Changes {
   voicings: Voicing[];
   /** The bass under them, in the order it is struck. */
   bass: BassNote[];
+  /**
+   * The same changes as the performer takes them, with how to walk them.
+   *
+   * `play` sounds them once at the tempo an exercise wants. Anything that
+   * wants them on its own terms — a play-along going round at the tempo the
+   * learner set — needs the pieces rather than the performance.
+   */
+  chords: Array<BassChord & { voicing: Voicing }>;
+  bassStyle: BassStyle;
+  approachFromAbove: boolean;
   /** One line naming the root motion, as the bass plays it. */
   motion: string;
   /** Sounds the changes. `origin` defaults to the performer's own. */
@@ -91,6 +103,9 @@ export function buildChanges(ctx: GenContext, def: ProgressionDef, tonic: number
     tensions,
     voicings,
     bass: line,
+    chords: changes,
+    bassStyle: style,
+    approachFromAbove: fromAbove,
     // The same call the performer makes, so the description and the audio are
     // reading from one line rather than two that happen to agree.
     motion: rootMotionLine(line),

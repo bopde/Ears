@@ -60,6 +60,24 @@ export interface ProgressionDef {
   chords: readonly ProgressionChord[];
   /** Default chord length in beats. */
   beatsPerChord: number;
+  /**
+   * What one chord lasts on a chart, where that is not what a question plays.
+   *
+   * A question has a time budget: a learner holding twelve chords in their
+   * head to name the form cannot also be made to sit through twenty-four
+   * seconds of them, so the long forms are asked in two — the blues in cut
+   * time, which is a real way to play it and half the length.
+   *
+   * A play-along has no such budget, and there the compression is wrong
+   * twice over. A chord every 1.2 seconds is not a tempo anyone solos at,
+   * and a player reading a twelve-bar blues counts twelve bars: a chart that
+   * says bar 2 of 6 while they are on bar 3 is worse than no chart.
+   *
+   * So the two are written down separately rather than one being derived
+   * from the other. Only the chord lengths differ; the chords themselves are
+   * the same chords, from the same definition.
+   */
+  chartBeats?: number;
   tier: number;
   /** Harmonic devices on show. These are the hooks a reference library uses. */
   devices: readonly string[];
@@ -83,6 +101,21 @@ const C = (
 ): ProgressionChord => ({ degree, quality, numeral, ...marks });
 
 const P = (p: ProgressionDef) => p;
+
+/**
+ * The chord lengths a chart would print, which are usually the ones played.
+ *
+ * Scaled rather than replaced, so a chord written shorter or longer than the
+ * form's default keeps its proportion: a two-beat chord in a four-beat form
+ * is still half a chord when the chart doubles everything.
+ */
+export function onTheChart<T extends { beats: number }>(
+  def: ProgressionDef,
+  chords: readonly T[],
+): T[] {
+  const scale = (def.chartBeats ?? def.beatsPerChord) / def.beatsPerChord;
+  return scale === 1 ? [...chords] : chords.map((c) => ({ ...c, beats: c.beats * scale }));
+}
 
 export const PROGRESSIONS: ProgressionDef[] = [
   // ── Foundational cadences ────────────────────────────────────────────────
@@ -206,7 +239,7 @@ export const PROGRESSIONS: ProgressionDef[] = [
                C(5, 'maj7', 'IV'), C(11, 'm7b5', 'vii')],
       blurb: 'Every chord diatonic, each root a fourth above the last.' }),
   P({ id: 'rhythm-changes-a', name: 'Rhythm changes (A section)', short: 'Rhythm A',
-      tonality: 'major', tier: 4, beatsPerChord: 2, core: true, voicing: 'rootless',
+      tonality: 'major', tier: 4, beatsPerChord: 2, chartBeats: 4, core: true, voicing: 'rootless',
       devices: ['turnaround', 'secondary-dominant', 'diminished-passing'],
       tags: ['form', 'major-key'],
       chords: [C(0, 'maj7', 'I'), C(9, '7b9', 'V/ii'), C(2, 'm7', 'ii'), C(7, '7', 'V'),
@@ -224,7 +257,7 @@ export const PROGRESSIONS: ProgressionDef[] = [
                C(7, 'm7', 'v')],
       blurb: 'Bars 1–4 of a jazz blues, ending on the ii of IV.' }),
   P({ id: 'blues-turnaround', name: 'Jazz blues — turnaround', short: 'Blues 7–12',
-      tonality: 'major', tier: 4, beatsPerChord: 2, core: true, voicing: 'shell',
+      tonality: 'major', tier: 4, beatsPerChord: 2, chartBeats: 4, core: true, voicing: 'shell',
       devices: ['blues', 'turnaround', 'diminished-passing'], tags: ['blues', 'form'],
       chords: [C(5, '13', 'IV'), C(6, 'dim7', '♯iv', { note: 'passing' }), C(0, '9', 'I'),
                C(9, '7b9', 'V/ii'), C(2, 'm9', 'ii'), C(7, '13', 'V')],
@@ -246,14 +279,14 @@ export const PROGRESSIONS: ProgressionDef[] = [
   // at four beats a chorus is longer than any other question in the app and
   // the replay button turns a session into a sit.
   P({ id: 'blues-12-bar', name: 'Jazz blues — whole chorus', short: 'Blues chorus',
-      tonality: 'major', tier: 3, beatsPerChord: 2, core: true, voicing: 'shell', devices: ['blues', 'form'],
+      tonality: 'major', tier: 3, beatsPerChord: 2, chartBeats: 4, core: true, voicing: 'shell', devices: ['blues', 'form'],
       tags: ['blues', 'form', 'whole-form'],
       chords: [C(0, '9', 'I', { arrow: 'none' }), C(0, '9', 'I'), C(0, '9', 'I'), C(0, '9', 'I'),
                C(5, '13', 'IV'), C(5, '13', 'IV'), C(0, '9', 'I'), C(0, '9', 'I'),
                C(2, 'm7', 'ii'), C(7, '13', 'V'), C(0, '9', 'I'), C(7, '13', 'V')],
       blurb: 'Twelve bars the plain way: four of them on I before the IV arrives.' }),
   P({ id: 'blues-quick-change', name: 'Jazz blues — quick change', short: 'Quick change',
-      tonality: 'major', tier: 4, beatsPerChord: 2, core: true, voicing: 'shell',
+      tonality: 'major', tier: 4, beatsPerChord: 2, chartBeats: 4, core: true, voicing: 'shell',
       devices: ['blues', 'form', 'diminished-passing'], tags: ['blues', 'form', 'whole-form'],
       // The IV in bar 2 is the change, and everything after bar 5 is the
       // jazz blues proper: the °7 climbing out of the IV, the VI7 turning
@@ -264,7 +297,7 @@ export const PROGRESSIONS: ProgressionDef[] = [
                C(7, '13', 'V')],
       blurb: 'The same twelve bars with the IV in bar 2 — the one bar that tells them apart.' }),
   P({ id: 'minor-blues-full', name: 'Minor blues — whole chorus', short: 'Min chorus',
-      tonality: 'minor', tier: 4, beatsPerChord: 2, core: true, voicing: 'shell',
+      tonality: 'minor', tier: 4, beatsPerChord: 2, chartBeats: 4, core: true, voicing: 'shell',
       devices: ['blues', 'form'], tags: ['blues', 'form', 'minor-key', 'whole-form'],
       chords: [C(0, 'm7', 'i', { arrow: 'none' }), C(0, 'm7', 'i'), C(0, 'm7', 'i'),
                C(0, 'm7', 'i'), C(5, 'm7', 'iv'), C(5, 'm7', 'iv'), C(0, 'm7', 'i'),

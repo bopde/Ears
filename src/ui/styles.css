@@ -1714,3 +1714,69 @@ details.disclosure > div { padding-bottom: 1rem; }
   border-top-left-radius: 3px;
   border-top-right-radius: 3px;
 }
+
+/* ── The play-along chart ─────────────────────────────────────────────────
+   A chord grid, four to a row, with the one sounding now lit. Four because
+   a bar's worth of chords in a row is what a chart looks like, and because
+   it is as many chord symbols as fit across a phone without shrinking them
+   to the point where ♭ and ♯ stop being different shapes. */
+.chart {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.3rem;
+}
+
+.chart__cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  min-height: 3.1rem;
+  padding: 0.35rem 0.2rem;
+  border: 1px solid var(--line-soft);
+  border-radius: 0.5rem;
+  background: var(--bg-elev);
+  /* No transition on the highlight: it marks a beat, and a beat that fades
+     in over 200ms is a beat landing somewhere other than where it landed. */
+}
+
+.chart__cell--on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.chart__symbol {
+  font-size: 0.95rem;
+  font-weight: 580;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.chart__cell--on .chart__symbol {
+  color: var(--accent);
+}
+
+.chart__roman {
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  color: var(--fg-faint);
+}
+
+.jamstate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.6rem;
+  text-align: center;
+}
+
+/* The count-in, big enough to read from behind an instrument. */
+.jamstate__count {
+  font-family: var(--mono);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}

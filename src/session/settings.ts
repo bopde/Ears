@@ -4,7 +4,7 @@ import { CHORD_QUALITIES } from '../music/chords';
 import { BASIC_OF, COLOUR_IDS, isBasicQuality } from '../music/degrees';
 import { SIMPLE_INTERVALS } from '../music/intervals';
 import { CORE_MODES } from '../music/scales';
-import { CORE_PROGRESSIONS } from '../music/progressions';
+import { CORE_PROGRESSIONS, PROGRESSIONS } from '../music/progressions';
 import { DEFAULT_INSTRUMENT, INSTRUMENTS } from '../audio/instruments';
 import { REFERENCE_VOICING_IDS, type ReferenceVoicing } from '../audio/reference';
 import { VOICING_MODE_IDS, type VoicingMode } from '../exercises/voicing-plan';
@@ -108,6 +108,19 @@ export interface PracticeSettings {
   referenceVoicing: ReferenceVoicing;
   /** How plainly the exercises voice their chords. */
   voicingMode: VoicingMode;
+
+  /**
+   * What the play-along was last set to.
+   *
+   * Kept apart from the exercise and cheat-sheet settings on purpose. A jam
+   * is a thing you come back to: you leave it on a blues in F at 90 because
+   * that is what you are working on this week, and a tempo you chose for
+   * answering questions is no guide at all to the tempo you can play at.
+   */
+  jamProgression: string;
+  jamKey: number;
+  jamTempo: number;
+  jamDrums: boolean;
 }
 
 export const ANSWER_DELAY_OPTIONS: Array<{ value: number | 'audio'; label: string }> = [
@@ -159,6 +172,13 @@ export function defaultSettings(): PracticeSettings {
     referenceVoicing: 'root',
     // The curve: plain at the bottom, the way a pianist plays at the top.
     voicingMode: 'curve',
+    // The blues, because it is the form you can sit in on knowing nothing
+    // else, and slower than the exercises, because playing is harder than
+    // naming.
+    jamProgression: 'blues-12-bar',
+    jamKey: 5,
+    jamTempo: 100,
+    jamDrums: true,
   };
 }
 
@@ -192,6 +212,20 @@ function number(value: unknown, min: number, max: number, fallback: number): num
 
 function integer(value: unknown, min: number, max: number, fallback: number): number {
   return Math.round(number(value, min, max, fallback));
+}
+
+/**
+ * One of the twelve, or the default.
+ *
+ * Not `integer(value, 0, 11, ...)`: clamping a key is wrong where clamping a
+ * tempo is right. A stored 14 is not "a bit sharp of B" to be pulled back to
+ * the nearest key, it is a value that never meant anything, and the honest
+ * answer to it is the default.
+ */
+function pitchClass(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 12
+    ? value
+    : fallback;
 }
 
 /**
@@ -281,14 +315,15 @@ export function normaliseSettings(partial: Partial<PracticeSettings> | null | un
         merged.answerDelay >= 0)
         ? merged.answerDelay
         : base.answerDelay,
-    referenceKey:
-      typeof merged.referenceKey === 'number' &&
-      Number.isInteger(merged.referenceKey) &&
-      merged.referenceKey >= 0 &&
-      merged.referenceKey < 12
-        ? merged.referenceKey
-        : base.referenceKey,
+    referenceKey: pitchClass(merged.referenceKey, base.referenceKey),
     referenceVoicing: oneOf(merged.referenceVoicing, REFERENCE_VOICING_IDS, base.referenceVoicing),
     voicingMode: oneOf(merged.voicingMode, VOICING_MODE_IDS, base.voicingMode),
+
+    jamProgression: PROGRESSIONS.some((p) => p.id === merged.jamProgression)
+      ? merged.jamProgression
+      : base.jamProgression,
+    jamKey: pitchClass(merged.jamKey, base.jamKey),
+    jamTempo: integer(merged.jamTempo, 60, 220, base.jamTempo),
+    jamDrums: bool(merged.jamDrums, base.jamDrums),
   };
 }

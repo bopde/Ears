@@ -58,8 +58,29 @@ export class FakePerformer {
     if (opts.tempo) this.tempo = opts.tempo;
   }
 
+  /**
+   * A moment's lead on the clock, as the real performer takes.
+   *
+   * It has to move with `clock` rather than stand still: a loop decides
+   * whether the next chorus is close enough by comparing the two, and a
+   * fake whose origin was always a second after a clock that was always
+   * zero would tell it the music had not started yet, for ever.
+   */
   origin(): number {
-    return 1;
+    return this.clock + 1;
+  }
+
+  /**
+   * The clock, which a test drives by hand.
+   *
+   * A loop asks where the clock has got to and schedules what is close
+   * enough; a test that can move the clock can play ten choruses in no time
+   * at all and look at every one of them.
+   */
+  clock = 0;
+
+  now(): number {
+    return this.clock;
   }
 
   stop(): void {
@@ -94,6 +115,19 @@ export class FakePerformer {
   ): number {
     const at = origin + beat * this.beatSeconds;
     this.note(midi, at, beats * this.beatSeconds, velocity, opts);
+    return at;
+  }
+
+  hit(
+    midi: number,
+    origin: number,
+    beat: number,
+    seconds: number,
+    velocity = 0.7,
+    opts: NotePlayOptions = {},
+  ): number {
+    const at = origin + beat * this.beatSeconds;
+    this.note(midi, at, seconds, velocity, opts);
     return at;
   }
 

@@ -331,9 +331,9 @@ describe('renaming what a reader sees, not what a profile stores', () => {
     expect(Object.keys(defaultSettings()).sort()).toEqual([
       'accidental', 'adaptive', 'answerDelay', 'autoAdvance', 'chordQualities', 'colours',
       'difficulty', 'durationMinutes', 'exerciseTypes', 'hintsEnabled', 'instrument',
-      'intervalDirections', 'intervals', 'keys', 'modes', 'progressions', 'questionLimit',
-      'referenceKey', 'referenceVoicing', 'reverb', 'smallSpeaker', 'swing', 'tempo', 'theme',
-      'voicingMode', 'volume',
+      'intervalDirections', 'intervals', 'jamDrums', 'jamKey', 'jamProgression', 'jamTempo',
+      'keys', 'modes', 'progressions', 'questionLimit', 'referenceKey', 'referenceVoicing',
+      'reverb', 'smallSpeaker', 'swing', 'tempo', 'theme', 'voicingMode', 'volume',
     ]);
   });
 

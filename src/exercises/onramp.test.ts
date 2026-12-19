@@ -196,6 +196,65 @@ describe('what a learner is told, before they are told the answer', () => {
   });
 });
 
+/**
+ * The key-centre exercise has a bottom rung of its own now.
+ *
+ * It used to open on I–IV–V–I: four chords, a bass line under them, and the
+ * question of which one the music came to rest on. That is a reasonable
+ * second question and a poor first one — you cannot hear where a
+ * progression rests until you know what rest sounds like, and the way to
+ * learn that is to be given it rather than asked for it.
+ */
+describe('the key-centre exercise starts on the chord itself', () => {
+  const comped = (d: number, seed: number) => {
+    const q = key.generate(context(d, seed))!;
+    const perf = new FakePerformer();
+    q.play(perf.asPerformer());
+    return { q, perf };
+  };
+
+  it('holds one tonic chord at level one, and nothing else', () => {
+    const TONIC_MAJ7 = [0, 4, 7, 11];
+    for (let seed = 0; seed < 40; seed += 1) {
+      const { q, perf } = comped(1, seed * 31 + 5);
+      const where = `key@1#${seed}`;
+      expect(perf.chords.length, `${where} chords`).toBe(1);
+      for (const midi of perf.chords[0].notes) {
+        expect(TONIC_MAJ7, `${where} sounded ${midi}`).toContain(mod(midi - q.keyPc!, 12));
+      }
+      // And the root under it, so the note being named is also the lowest
+      // thing in the question.
+      expect(perf.bass.length, `${where} bass`).toBeGreaterThan(0);
+      for (const note of perf.bass) {
+        expect(mod(note.midi - q.keyPc!, 12), `${where} bass note`).toBe(0);
+      }
+      expect(q.reveal.detail.startsWith('I'), `${where}: ${q.reveal.detail}`).toBe(true);
+    }
+  });
+
+  it('and is a progression from level two up', () => {
+    for (const d of [2, 3, 4, 5]) {
+      let harmonic = 0;
+      let chords = 0;
+      for (let seed = 0; seed < 20; seed += 1) {
+        const { perf } = comped(d, seed * 13 + 7);
+        if (!perf.chords.length) continue;
+        harmonic += 1;
+        chords += perf.chords.length;
+      }
+      expect(harmonic, `key@${d} questions that comped`).toBeGreaterThan(5);
+      expect(chords / harmonic, `key@${d} chords per question`).toBeGreaterThan(1.9);
+    }
+  });
+
+  it('offers nothing to press down there, and the reference pitch above it', () => {
+    expect(key.generate(context(1, 11))!.hint, 'key@1').toBeUndefined();
+    for (const d of [2, 3, 4, 5]) {
+      expect(key.generate(context(d, 11))!.hint?.label, `key@${d}`).toMatch(/^Reference /);
+    }
+  });
+});
+
 describe('climbing the on-ramp is not climbing the key-centre exercise', () => {
   it('tracks its own concepts, so a first correct yes promotes nothing else', () => {
     const onRamp = new Set(home.pool(settings));

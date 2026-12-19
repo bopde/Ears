@@ -6,6 +6,7 @@ import { defaultSettings } from '../session/settings';
 import { makeRng } from '../lib/rng';
 import { FakePerformer, soundingOf } from '../test-support';
 import { PROGRESSIONS, realiseProgression } from '../music/progressions';
+import { TONIC_CHORD } from './tonic';
 import { addedTensions } from '../music/chords';
 import { octaveOf } from '../music/pitch';
 
@@ -66,7 +67,7 @@ describe('the tonal centre question shows the changes it gave you', () => {
     for (const { q, perf, where } of asked()) {
       if (!q.reveal.rows) continue;
       // Which progression it was, found the way the reveal names it.
-      const def = PROGRESSIONS.find((p) => q.reveal.detail.startsWith(p.name));
+      const def = materialOf(q);
       expect(def, `${where}: ${q.reveal.detail}`).toBeTruthy();
       const realised = realiseProgression(def!, q.keyPc!);
       expect(q.reveal.rows.length, where).toBe(realised.length);
@@ -149,12 +150,25 @@ describe('the tonal centre question shows the changes it gave you', () => {
 });
 
 /** The chord in a row, from the progression the reveal names. */
+/**
+ * Which material the question used, read back off the reveal.
+ *
+ * Matched against the whole first field rather than as a prefix, because
+ * the bottom rung's material is called "I" and would otherwise match every
+ * progression whose name starts with one — I–IV–V–I among them.
+ *
+ * The lone tonic chord is not in the library, on purpose, so it is named
+ * here beside it: see TONIC_CHORD.
+ */
+function materialOf(q: { reveal: { detail: string } }) {
+  const name = q.reveal.detail.split('  ·  ')[0];
+  return [...PROGRESSIONS, TONIC_CHORD].find((p) => p.name === name);
+}
+
 function chordOf(q: { reveal: { detail: string }; keyPc: number | null }, i: number) {
-  const def = PROGRESSIONS.find((p) => q.reveal.detail.startsWith(p.name))!;
-  return realiseProgression(def, q.keyPc!)[i].chord;
+  return realiseProgression(materialOf(q)!, q.keyPc!)[i].chord;
 }
 
 function beatsOf(q: { reveal: { detail: string }; keyPc: number | null }, i: number): number {
-  const def = PROGRESSIONS.find((p) => q.reveal.detail.startsWith(p.name))!;
-  return realiseProgression(def, q.keyPc!)[i].beats;
+  return realiseProgression(materialOf(q)!, q.keyPc!)[i].beats;
 }

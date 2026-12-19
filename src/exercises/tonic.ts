@@ -28,6 +28,33 @@ export const HOME_TIPS: readonly string[] = [
   'In a minor key home still feels settled, just darker. Do not hunt for a major chord.',
 ];
 
+/**
+ * The first rung of all: home, on its own, with nothing to work out.
+ *
+ * A cadence is already a progression — four chords that have to be held in
+ * the ear and weighed against each other — and someone who has never done
+ * this cannot yet do that. Before you can hear which chord a progression
+ * comes to rest on, you have to know what rest sounds like, and the way to
+ * learn that is to be given it: one tonic chord, held, with its root in the
+ * bass. Hum against it, find the note that fits, name it.
+ *
+ * Eight beats rather than four because there is nothing to follow, and the
+ * time is for humming. Maj7 and not a triad so it is the same chord the
+ * cadences land on, heard alone.
+ */
+export const TONIC_CHORD: ProgressionDef = {
+  id: 'home-I',
+  name: 'I',
+  short: 'I',
+  tonality: 'major',
+  tier: 1,
+  beatsPerChord: 8,
+  core: false,
+  devices: ['cadence'],
+  tags: ['cadence', 'major-key'],
+  chords: [{ degree: 0, quality: 'maj7', numeral: 'I' }],
+};
+
 /** The cadences that point home hardest, for the rungs that need them to. */
 export const PLAIN_CADENCES: readonly ProgressionDef[] = [
   {
@@ -65,11 +92,12 @@ export const PLAIN_CADENCES: readonly ProgressionDef[] = [
 ];
 
 /**
- * These two are not in the progression library on purpose.
+ * None of these are in the progression library on purpose.
  *
  * The library is the thing the progression exercises draw their answers from
- * and the cheat sheet lists; a bare V7–I belongs in neither. It is scaffolding
- * for finding a key, which is why it is defined where the scaffolding is.
+ * and the cheat sheet lists; a bare V7–I belongs in neither, and a single
+ * chord is not a progression at all. They are scaffolding for finding a key,
+ * which is why they are defined where the scaffolding is.
  */
 export const plainCadence = (pick: <T>(items: readonly T[]) => T): ProgressionDef =>
   pick(PLAIN_CADENCES);

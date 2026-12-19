@@ -127,12 +127,35 @@ function structural(q: Question, where: string) {
   }
 }
 
+/**
+ * The questions that deliberately offer nothing to press, and why.
+ *
+ * Every other question has a hint, because a learner who cannot start is
+ * stuck. The bottom rung of the key-centre exercise is the exception: it
+ * holds one tonic chord and sounds the reference pitch as part of the
+ * question, so its hint would replay something that has just played. A
+ * first question that arrives with help attached also says the wrong thing
+ * about how hard it is meant to be.
+ *
+ * Listed rather than waved through, and checked in both directions: a hint
+ * missing anywhere else is a finding, and a hint turning up here is one
+ * too, so the list cannot quietly stop matching the exercises.
+ */
+const NO_HINT: ReadonlyArray<{ type: string; difficulty: number }> = [
+  { type: 'key', difficulty: 1 },
+];
+
+let hintless = 0;
+
 /** Does the hint sound what its label promises? */
-function checkHint(q: Question, where: string) {
+function checkHint(q: Question, difficulty: number, where: string) {
+  const exempt = NO_HINT.some((e) => e.type === q.type && e.difficulty === difficulty);
   if (!q.hint) {
-    flag('hint: missing', where);
+    if (exempt) hintless += 1;
+    else flag('hint: missing', where);
     return;
   }
+  if (exempt) flag('hint: offered where the curve says there is none', where);
   if (!q.hint.description.trim()) flag('hint: blank description', where);
   const { perf, error } = render((p) => q.hint!.play(p.asPerformer()));
   if (error) {
@@ -1139,7 +1162,7 @@ function sweep(): { generated: number } {
         }
         generated += 1;
         structural(q, where);
-        checkHint(q, where);
+        checkHint(q, difficulty, where);
 
         const { perf, seconds, error } = render((p) => q!.play(p.asPerformer()));
         if (error) {
@@ -1179,6 +1202,8 @@ describe('accuracy audit', () => {
   it('cross-checks every generated question against the audio it schedules', () => {
     const { generated } = sweep();
     expect(generated).toBeGreaterThan(EXERCISE_TYPES.length * 5 * SEEDS * PROFILES.length * 0.9);
+    // The exemption above is only worth its words while something uses it.
+    expect(hintless, 'questions that take the no-hint exemption').toBeGreaterThan(0);
 
     const report = [...findings.entries()]
       .sort((a, b) => b[1].count - a[1].count)

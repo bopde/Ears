@@ -1,7 +1,7 @@
 import type { ExerciseType, GenContext, Question } from './types';
 import { approachFromAbove, bassStyleFor, voicingLabel } from './voicing-plan';
 import { allowedKeys, pitchClassField, questionId } from './support';
-import { HOME_TIPS, dominantPointer, droneContrast } from './tonic';
+import { HOME_TIPS, TONIC_CHORD, dominantPointer, droneContrast } from './tonic';
 import { revealRows } from './rows';
 import { formatList } from './chord';
 import { keyConceptId } from '../music/catalog';
@@ -38,9 +38,12 @@ const REFERENCE_PC = 0;
  * Material that establishes a key, ordered so that higher difficulties get
  * progressively weaker cues: a plain I–IV–V–I announces its tonic, while a
  * progression that never lands on I leaves you to work it out.
+ *
+ * Level one is not in here, because level one is not a progression. It is
+ * the tonic chord by itself — see TONIC_CHORD for why, and chooseMaterial
+ * for the one place that matters.
  */
 const MATERIAL_BY_LEVEL: Record<number, string[]> = {
-  1: ['I-IV-V-I'],
   2: ['I-IV-V-I', 'ii-V-I'],
   3: ['ii-V-I', 'I-vi-ii-V', 'ii-V-i-minor', 'I-VI7-ii-V'],
   4: ['iii-VI-ii-V', 'deceptive', 'backdoor', 'minor-plagal', 'tritone-sub'],
@@ -48,9 +51,12 @@ const MATERIAL_BY_LEVEL: Record<number, string[]> = {
 };
 
 function chooseMaterial(ctx: GenContext): ProgressionDef | null {
-  const enabled = new Set(ctx.settings.progressions);
   const level = clamp(Math.round(ctx.difficulty), 1, 5);
-  for (let l = level; l >= 1; l--) {
+  // Not drawn from the library and not subject to the progression settings:
+  // one chord is scaffolding, not something anyone chooses to practise.
+  if (level === 1) return TONIC_CHORD;
+  const enabled = new Set(ctx.settings.progressions);
+  for (let l = level; l >= 2; l--) {
     const candidates = (MATERIAL_BY_LEVEL[l] ?? [])
       .map((id) => PROGRESSIONS.find((p) => p.id === id))
       .filter((p): p is ProgressionDef => !!p && enabled.has(p.id));
@@ -76,6 +82,11 @@ export const keyExercise: ExerciseType = {
     // Below level 4 the reference pitch is part of the question; above it the
     // reference is only available as a hint, which the model records.
     const givesReference = ctx.difficulty <= 3;
+    // The bottom rung offers nothing to press. Its hint would replay a
+    // reference pitch that has just sounded as part of the question, which
+    // is not help, and a first question that comes with help attached says
+    // the wrong thing about how hard it is meant to be.
+    const bare = clamp(Math.round(ctx.difficulty), 1, 5) === 1;
     // At the top level the key is carried by a melodic line alone.
     const melodicOnly = ctx.difficulty >= 5 && ctx.rng.chance(0.5);
 
@@ -143,9 +154,11 @@ export const keyExercise: ExerciseType = {
       keyPc: tonic,
       prompt: {
         title: 'Which note is the tonic?',
-        sub: givesReference
-          ? `Reference ${pcName(REFERENCE_PC, ctx.settings.accidental)} sounds first`
-          : 'No reference pitch — use the hint if you need one',
+        sub: bare
+          ? `One chord, held. Reference ${pcName(REFERENCE_PC, ctx.settings.accidental)} sounds first`
+          : givesReference
+            ? `Reference ${pcName(REFERENCE_PC, ctx.settings.accidental)} sounds first`
+            : 'No reference pitch — use the hint if you need one',
       },
       fields: [pitchClassField('key', 'Tonic')],
       correct: { key: String(tonic) },
@@ -157,7 +170,7 @@ export const keyExercise: ExerciseType = {
         if (melodicOnly) return 1.4 + perf.melody(phrase, origin + 1.5);
         return 1.5 + perf.progression(changes, origin + 1.5, { style: 'root-fifth' });
       },
-      hint: {
+      hint: bare ? undefined : {
         label: `Reference ${pcName(REFERENCE_PC, ctx.settings.accidental)}`,
         description:
           'Sounds a reference pitch. Finding the key relative to it is the skill being trained — not absolute pitch.',

@@ -6,8 +6,8 @@ import {
 } from './engine';
 import { Performer } from './performer';
 import {
-  BASS_INSTRUMENT, BASS_LEVEL, DRUM, DRUM_INSTRUMENT, HAT_HZ, HAT_TAU, METAL_RATIOS,
-  RIDE_WASH_HZ, RIDE_WASH_TAU, drumSeconds,
+  BASS_INSTRUMENT, BASS_LEVEL, CymbalBand, DRUM, DRUM_INSTRUMENT, HAT_BANDS,
+  METAL_RATIOS, RIDE_BANDS, drumSeconds,
 } from './instruments';
 import { playReference, playReferenceChord, referenceVoicings } from './reference';
 import { PROGRESSIONS, realiseProgression } from '../music/progressions';
@@ -516,27 +516,6 @@ async function oneHit(midi: number): Promise<Float32Array> {
   }
 }
 
-/**
- * A gentle high-pass, applied twice, for asking what is left up top.
- *
- * Twelve decibels an octave is not a surgical split, and it does not need
- * to be: what it is used for here is comparing one window of a cymbal
- * against another window of the same cymbal, where both go through the
- * same filter and only the ratio is read.
- */
-function highpassed(data: Float32Array, hz: number): Float32Array {
-  const a = 1 / (1 + 2 * Math.PI * hz / RATE);
-  let out = data;
-  for (let pass = 0; pass < 2; pass++) {
-    const next = new Float32Array(out.length);
-    for (let i = 1; i < out.length; i++) {
-      next[i] = a * (next[i - 1] + out[i] - out[i - 1]);
-    }
-    out = next;
-  }
-  return out;
-}
-
 /** RMS over a window, in seconds. */
 function rms(data: Float32Array, from: number, to: number): number {
   let sum = 0;
@@ -544,26 +523,6 @@ function rms(data: Float32Array, from: number, to: number): number {
   const b = Math.min(data.length, Math.round(RATE * to));
   for (let i = a; i < b; i++) sum += data[i] * data[i];
   return Math.sqrt(sum / Math.max(1, b - a));
-}
-
-/**
- * A band of the signal, as two cascaded one-pole passes at each end.
- *
- * Gentle, and deliberately so: a steep filter here would be measuring its
- * own skirts. What is wanted is "roughly this part of the sound", which is
- * how a listener hears a band too.
- */
-function banded(data: Float32Array, lo: number, hi: number): Float32Array {
-  const out = highpassed(data, lo);
-  const a = Math.exp((-2 * Math.PI * hi) / RATE);
-  let low = out;
-  for (let pass = 0; pass < 2; pass++) {
-    const next = new Float32Array(low.length);
-    let prev = 0;
-    for (let i = 0; i < low.length; i++) { prev = a * prev + (1 - a) * low[i]; next[i] = prev; }
-    low = next;
-  }
-  return low;
 }
 
 /** Radix-2 FFT magnitudes, Hann-windowed so a peak is a peak. */
@@ -627,34 +586,117 @@ function flatness(mag: Float64Array, from: number, to: number): number {
   return Math.exp(logs / n) / (sum / n);
 }
 
-/** The control for that: noise with the drum's own band shape and decay. */
-async function shapedNoise(hz: number, tau: number): Promise<Float32Array> {
+/**
+ * The control: the drum with its resonators taken out.
+ *
+ * Not bare noise and not a single filter, but the same bands at the same
+ * corners under the same decays — everything the real voice does except
+ * the bank of narrow filters. Matched that closely, the ratio between the
+ * two is the resonators and nothing else, so deleting them is what moves
+ * this number rather than any change to the band layout.
+ */
+async function shapedNoise(
+  bands: readonly CymbalBand[],
+  seconds = 0.8,
+  seed = 11,
+): Promise<Float32Array> {
   const real = Math.random;
-  Math.random = seeded(11);
+  Math.random = seeded(seed);
   try {
-    const seconds = 0.8;
     const ctx = new OfflineAudioContext(1, Math.ceil(RATE * seconds), RATE);
     const buffer = ctx.createBuffer(1, Math.ceil(RATE * seconds), RATE);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    // The same filter at the same corner the drum uses.
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = hz;
-    filter.Q.value = 0.7;
-    src.connect(filter);
-    const amp = ctx.createGain();
-    amp.gain.setValueAtTime(1, 0.01);
-    amp.gain.setTargetAtTime(0.0001, 0.012, tau);
-    filter.connect(amp);
-    amp.connect(ctx.destination);
+    for (const band of bands) {
+      const high = ctx.createBiquadFilter();
+      high.type = 'highpass';
+      high.frequency.value = band.from;
+      high.Q.value = 0.7;
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = band.to;
+      low.Q.value = 0.7;
+      const amp = ctx.createGain();
+      amp.gain.setValueAtTime(band.gain, 0.01);
+      amp.gain.setTargetAtTime(0.0001, 0.012, band.tau);
+      src.connect(high);
+      high.connect(low);
+      low.connect(amp);
+      amp.connect(ctx.destination);
+    }
     src.start(0);
     return (await ctx.startRendering() as never as AudioBuffer).getChannelData(0) as Float32Array;
   } finally {
     Math.random = real;
   }
+}
+
+/** A power spectrum averaged over a few bins, to take the dither off it. */
+function smoothed(mag: Float64Array, bins: number): Float64Array {
+  const out = new Float64Array(mag.length);
+  let sum = 0;
+  for (let i = 0; i < mag.length; i++) {
+    sum += mag[i] * mag[i];
+    if (i >= bins) sum -= mag[i - bins] * mag[i - bins];
+    out[i] = sum / Math.min(i + 1, bins);
+  }
+  return out;
+}
+
+/**
+ * How much shape one spectrum has that another has not, in decibels.
+ *
+ * The spread of the difference between them, band by band. Two spectra of
+ * the same thing differ only by the dither left after smoothing and come
+ * out near zero; put a bank of narrow resonances into one of them and this
+ * is what rises.
+ */
+function structure(a: Float64Array, b: Float64Array, from: number, to: number, bins: number): number {
+  const binHz = RATE / (a.length * 2);
+  const steps: number[] = [];
+  for (let i = Math.ceil(from / binHz); i < Math.min(a.length, to / binHz); i += bins) {
+    steps.push(10 * Math.log10((a[i] + 1e-30) / (b[i] + 1e-30)));
+  }
+  const mean = steps.reduce((x, y) => x + y, 0) / steps.length;
+  return Math.sqrt(steps.reduce((sum, d) => sum + (d - mean) ** 2, 0) / steps.length);
+}
+
+/** How much of a spectrum's power sits in one band, as a fraction of all of it. */
+function share(mag: Float64Array, from: number, to: number): number {
+  const binHz = RATE / (mag.length * 2);
+  let inside = 0;
+  let all = 0;
+  for (let i = Math.ceil(100 / binHz); i < Math.min(mag.length, 16000 / binHz); i++) {
+    const power = mag[i] * mag[i];
+    all += power;
+    if (i * binHz >= from && i * binHz < to) inside += power;
+  }
+  return inside / all;
+}
+
+/** The samples around one moment, for a spectrum of how it sounds then. */
+function windowed(data: Float32Array, at: number, seconds: number): Float32Array {
+  return data.slice(Math.round(at * RATE), Math.round((at + seconds) * RATE));
+}
+
+/**
+ * The centre of gravity of a spectrum, in hertz.
+ *
+ * The one number that says how bright something sounds, and the one the
+ * first two versions of this kit were never measured against.
+ */
+function centroid(mag: Float64Array, from: number, to: number): number {
+  const binHz = RATE / (mag.length * 2);
+  let weighted = 0;
+  let total = 0;
+  for (let i = Math.ceil(from / binHz); i < Math.min(mag.length, to / binHz); i++) {
+    const power = mag[i] * mag[i];
+    weighted += power * i * binHz;
+    total += power;
+  }
+  return weighted / total;
 }
 
 describe('the drums keep time without taking over', () => {
@@ -687,18 +729,41 @@ describe('the drums keep time without taking over', () => {
     // A ride still sounding half a second later, under the next beat.
     expect(decibels(rms(ride, 0.5, 0.55), start(ride)), 'the ride rings on')
       .toBeGreaterThan(-24);
-    // And what is left of it by then is the wash rather than the ping,
-    // which is the difference between a cymbal and a woodblock: the stick
-    // on the metal dies inside a beat, the metal itself goes on. Measured
-    // in the ping's own band, because that is where the design makes the
-    // claim — raise the ping's decay to the wash's and this is what moves.
-    const share = (from: number, to: number) =>
-      rms(banded(ride, 2000, 2900), from, to) / rms(ride, from, to);
-    const fall = share(0.03, 0.06) / share(0.5, 0.55);
-    expect(fall, `the ping goes and the wash stays: ${fall.toFixed(2)}x`).toBeGreaterThan(1.25);
     // A hi-hat gone well inside a beat at any tempo this app will play.
     expect(decibels(rms(hat, 0.15, 0.2), start(hat)), 'the hat is gone')
       .toBeLessThan(-24);
+  }, 60000);
+
+  /**
+   * The test that would have caught two versions of this kit.
+   *
+   * A cymbal darkens while it rings. The high modes of a thin metal disc
+   * are damped hardest, so the stroke is bright and what is left a beat
+   * later is low-mid — the wash rather than the stick. Everything before
+   * this version put the whole cymbal under one decay, which cannot
+   * darken, because a single envelope moves the level and leaves the shape
+   * where it was.
+   *
+   * Worse than not darkening: the shipped ride got measurably *brighter*
+   * as it rang, its centre of gravity climbing from 7.8 kHz to 12 kHz,
+   * because the one short-decay part of it was the low ping and the long
+   * one was the top. A sound that turns into pure top end while you listen
+   * to it is the exact thing the word tinny describes, and no test here
+   * measured it: they all measured level and decay.
+   */
+  it('darkens as it rings, the way metal does', async () => {
+    for (const { midi, name, early, late, most } of [
+      { midi: DRUM.ride, name: 'ride', early: 0.01, late: 0.5, most: 0.75 },
+      { midi: DRUM.hat, name: 'hi-hat', early: 0.005, late: 0.06, most: 0.85 },
+    ]) {
+      const data = await oneHit(midi);
+      const bright = (at: number) =>
+        centroid(spectrum(windowed(data, 0.05 + at, 0.04)), 200, 16000);
+      const struck = bright(early);
+      const ringing = bright(late);
+      expect(ringing, `${name}: ${Math.round(struck)} Hz struck, ${Math.round(ringing)} Hz ringing`)
+        .toBeLessThan(struck * most);
+    }
   }, 60000);
 
   it('has finished by the time it says it has', async () => {
@@ -730,21 +795,87 @@ describe('the drums keep time without taking over', () => {
    * white noise and towards 0 for a few pure tones. The old hat measured
    * 0.004 and the old ride 0.0000.
    *
-   * The control is noise through the same filter and the same envelope,
-   * rather than bare noise: a steep slope crossing the measured band drags
-   * flatness down on its own, and that is the filter showing up rather than
-   * a tone. Matched, what is left is the only question worth asking.
+   * The control is the same voice with its resonators taken out: the same
+   * bands, corners, gains and decays, and nothing narrow. Measured against
+   * bare noise instead, a band's own skirt drags flatness down and shows
+   * up as if it were a tone.
+   *
+   * This is a floor and not a band, which is worth saying because a floor
+   * alone is what sent the second version wrong: written to pass it, the
+   * kit became shaped hiss, and hiss scores perfectly. Nothing here can
+   * fix that, because a dense mode bank and a hiss measure much alike on
+   * one number. What rules hiss out is the two tests that follow, on the
+   * shape of the spectrum and on how it moves.
    */
   it('sounds like metal and not like a tin can', async () => {
-    for (const { midi, name, hz, tau } of [
-      { midi: DRUM.hat, name: 'hi-hat', hz: HAT_HZ, tau: HAT_TAU },
-      { midi: DRUM.ride, name: 'ride', hz: RIDE_WASH_HZ, tau: RIDE_WASH_TAU },
+    for (const { midi, name, bands } of [
+      { midi: DRUM.hat, name: 'hi-hat', bands: HAT_BANDS },
+      { midi: DRUM.ride, name: 'ride', bands: RIDE_BANDS },
     ]) {
       const drum = flatness(spectrum(await oneHit(midi)), 1000, 10000);
-      const noise = flatness(spectrum(await shapedNoise(hz, tau)), 1000, 10000);
-      expect(drum / noise, `${name}: flatness ${drum.toFixed(3)} against noise's ${noise.toFixed(3)}`)
-        .toBeGreaterThan(0.7);
+      const plain = flatness(spectrum(await shapedNoise(bands)), 1000, 10000);
+      expect(drum / plain, `${name}: flatness ${drum.toFixed(3)} against ${plain.toFixed(3)} plain`)
+        .toBeGreaterThan(0.25);
     }
+  }, 60000);
+
+  /**
+   * The other half of what the first two kits got wrong, and the half the
+   * flatness test above cannot see.
+   *
+   * White noise has equal power in every hertz, so the top octave holds
+   * more of it than everything below put together simply because there is
+   * more room up there. Highpass a hiss and that is where it stays: the
+   * noise-based kit written to pass the flatness test put 79% of the
+   * hi-hat and 63% of the ride above 6 kHz, which is why it still read as
+   * something thin vibrating in a tin shell, and why a phone speaker —
+   * which gives up around there — got almost none of it.
+   *
+   * A cymbal has a body. The lowpass closing each band is what puts it
+   * back, and this is the test that says so.
+   */
+  it('has a body and not only a top end', async () => {
+    for (const { midi, name } of [
+      { midi: DRUM.hat, name: 'hi-hat' },
+      { midi: DRUM.ride, name: 'ride' },
+    ]) {
+      const mag = spectrum(await oneHit(midi));
+      const top = share(mag, 6000, 16000);
+      const middle = share(mag, 1000, 6000);
+      expect(top, `${name}: ${(top * 100).toFixed(0)}% of it above 6 kHz`).toBeLessThan(0.35);
+      expect(middle, `${name}: ${(middle * 100).toFixed(0)}% of it in the midrange`)
+        .toBeGreaterThan(0.4);
+    }
+  }, 60000);
+
+  /**
+   * The resonators themselves, which the two tests above cannot see.
+   *
+   * Narrow filters on the same noise are what turn a shaped hiss into
+   * something that sounds like a struck sheet of metal, and nothing so far
+   * would notice if the bank were deleted: a dense enough set of modes
+   * measures much like noise on flatness, and sits in the same bands.
+   *
+   * So this measures the bank directly, against the same voice with it
+   * removed — the spread, in decibels, of the difference between the two
+   * spectra. The floor is two hisses compared with each other, which is
+   * not zero because a short render has only so many independent bins, and
+   * the claim is that the modes put down half again as much shape as that.
+   *
+   * The ride and not the hi-hat, because a fifth of a second of hi-hat has
+   * so few independent bins that its floor is as high as its signal. The
+   * bank is one code path, so the ride stands guard over both.
+   */
+  it('rings in many places at once, which is what metal is', async () => {
+    const SMOOTH = 32;
+    const seconds = drumSeconds(DRUM.ride) + 0.6;
+    const metal = smoothed(spectrum(await oneHit(DRUM.ride)), SMOOTH);
+    const plain = smoothed(spectrum(await shapedNoise(RIDE_BANDS, seconds)), SMOOTH);
+    const other = smoothed(spectrum(await shapedNoise(RIDE_BANDS, seconds, 29)), SMOOTH);
+    const modes = structure(metal, plain, 1000, 10000, SMOOTH);
+    const floor = structure(plain, other, 1000, 10000, SMOOTH);
+    expect(modes, `modes ${modes.toFixed(2)} dB against a floor of ${floor.toFixed(2)} dB`)
+      .toBeGreaterThan(floor * 1.5);
   }, 60000);
 
   it('is made of metal, which is to say of nothing in tune', () => {
